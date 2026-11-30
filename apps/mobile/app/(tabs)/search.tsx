@@ -8,16 +8,18 @@ import { Ionicons } from '@expo/vector-icons';
 import Colors from '@/constants/colors';
 import { useAppContext } from '@/context/AppContext';
 import { MediaDetailModal } from '@/components/MediaDetailModal';
-import { askAI, keyOf, logSearchClick, searchTitles, type SearchResult } from '@/services/recs';
-import { ApiError } from '@/services/api';
+import { keyOf, logSearchClick, searchTitles, type SearchResult } from '@/services/recs';
 import type { MediaItem } from '@/services/tmdb';
 
-const DEBOUNCE_MS = 350;
+const DEBOUNCE_MS = 400;
+// Things smart search understands (see apps/api/src/search/parse.ts); tapping one runs it.
 const EXAMPLES = [
   'Oscar winners from the last 5 years',
   'Drama movies with Leonardo DiCaprio',
-  "Comedies I'd like based on what I watch",
-  'Mind-bending sci-fi from the 2010s',
+  "Comedies I'd like",
+  'Movies like Inception',
+  'Korean thrillers on Netflix',
+  'Best horror movies from the 80s',
 ];
 const WATCHED = '#7B68EE';
 
@@ -33,10 +35,8 @@ export default function SearchScreen() {
   const [error, setError] = useState('');
   const [searched, setSearched] = useState('');
   const [selected, setSelected] = useState<MediaItem | null>(null);
-  // AI search: natural-language requests answered with real titles (see apps/api/src/ask).
-  const [ai, setAi] = useState<{ query: string; headline: string; items: SearchResult[] } | null>(null);
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiError, setAiError] = useState('');
+  // When the request was understood ("drama movies with …"): a headline and what was understood.
+  const [meta, setMeta] = useState<{ headline: string | null; understood: string[] } | null>(null);
   const abort = useRef<AbortController | null>(null);
 
   // What you've saved or watched, from your own lists (they follow your account).
@@ -52,7 +52,7 @@ export default function SearchScreen() {
     const q = query.trim();
     abort.current?.abort();
     if (q.length < 2) {
-      setResults([]); setLoading(false); setError(''); setSearched('');
+      setResults([]); setLoading(false); setError(''); setSearched(''); setMeta(null);
       return;
     }
     setLoading(true);
@@ -60,9 +60,10 @@ export default function SearchScreen() {
     abort.current = ctrl;
     const t = setTimeout(async () => {
       try {
-        const items = await searchTitles(q, ctrl.signal);
+        const r = await searchTitles(q, ctrl.signal);
         if (ctrl.signal.aborted) return;
-        setResults(items); setSearched(q); setError('');
+        setResults(r.items); setSearched(q); setError('');
+        setMeta(r.mode === 'smart' ? { headline: r.headline, understood: r.understood } : null);
       } catch (e: any) {
         if (ctrl.signal.aborted || e?.name === 'AbortError') return;
         setError("Couldn't search right now. Check your connection and try again.");
@@ -141,22 +142,7 @@ export default function SearchScreen() {
       );
   };
 
-  const runAI = async (text: string) => {
-    const t = text.trim();
-    if (t.length < 2 || aiLoading) return;
-    Keyboard.dismiss();
-    setAiLoading(true); setAiError(''); setAi(null);
-    try {
-      const r = await askAI(t);
-      setAi({ query: t, ...r });
-    } catch (e) {
-      setAiError(e instanceof ApiError ? e.message : "Couldn't reach the server. Try again.");
-    } finally {
-      setAiLoading(false);
-    }
-  };
-
-  const tryExample = (text: string) => { setQuery(text); runAI(text); };
+  const tryExample = (text: string) => setQuery(text);
 
   const top = Platform.OS === 'web' ? Math.max(insets.top, 12) : insets.top;
   const q = query.trim();
@@ -170,75 +156,35 @@ export default function SearchScreen() {
           style={styles.input}
           value={query}
           onChangeText={setQuery}
-          placeholder="Titles, or ask: “comedies I'd like”"
+          placeholder="Titles, people, or “comedies I'd like”"
           placeholderTextColor={Colors.textMuted}
           autoCorrect={false}
           autoCapitalize="none"
           returnKeyType="search"
-          onSubmitEditing={() => runAI(query)}
+          onSubmitEditing={() => Keyboard.dismiss()}
           clearButtonMode="never"
           accessibilityLabel="Search movies and TV shows"
         />
         {loading ? <ActivityIndicator size="small" color={Colors.accent} /> : null}
         {!!query && !loading && (
-          <TouchableOpacity onPress={() => { setQuery(''); setAi(null); setAiError(''); }} hitSlop={10} accessibilityRole="button" accessibilityLabel="Clear search">
+          <TouchableOpacity onPress={() => setQuery('')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Clear search">
             <Ionicons name="close-circle" size={18} color={Colors.textMuted} />
           </TouchableOpacity>
         )}
       </View>
 
-      {q.length >= 2 && !aiLoading && !(ai && ai.query === q) && (
-        <TouchableOpacity style={styles.askRow} onPress={() => runAI(q)} accessibilityRole="button" accessibilityLabel={`Ask AI: ${q}`}>
-          <Ionicons name="sparkles" size={16} color={Colors.accent} />
-          <Text style={styles.askText} numberOfLines={1}>Ask AI: <Text style={styles.askQuery}>“{q}”</Text></Text>
-          <Ionicons name="arrow-forward" size={16} color={Colors.accent} />
-        </TouchableOpacity>
-      )}
-
-      {aiLoading ? (
-        <View style={styles.empty}>
-          <ActivityIndicator color={Colors.accent} />
-          <Text style={styles.emptyTitle}>Searching…</Text>
-          <Text style={styles.emptyText}>Checking titles, people and awards. This can take a few seconds.</Text>
-        </View>
-      ) : aiError ? (
-        <View style={styles.empty}>
-          <Text style={styles.emptyText}>{aiError}</Text>
-          <TouchableOpacity onPress={() => setAiError('')} accessibilityRole="button">
-            <Text style={styles.backLink}>Show title matches instead</Text>
-          </TouchableOpacity>
-        </View>
-      ) : ai && ai.query === q ? (
-        <FlatList
-          data={ai.items}
-          keyExtractor={i => keyOf(i)}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, 16) + 80 }}
-          ListHeaderComponent={
-            <View style={styles.aiHeader}>
-              <Ionicons name="sparkles" size={14} color={Colors.accent} />
-              <Text style={styles.aiHeadline} numberOfLines={2}>{ai.headline}</Text>
-              <TouchableOpacity onPress={() => setAi(null)} hitSlop={8} accessibilityRole="button">
-                <Text style={styles.backLink}>Title matches</Text>
-              </TouchableOpacity>
-            </View>
-          }
-          ListEmptyComponent={<Text style={[styles.emptyText, { paddingTop: 30 }]}>Nothing found for that. Try wording it differently.</Text>}
-          renderItem={({ item }) => renderRow(item)}
-        />
-      ) : q.length < 2 ? (
+      {q.length < 2 ? (
         <ScrollView contentContainerStyle={styles.empty} keyboardShouldPersistTaps="handled">
           <Ionicons name="search-outline" size={44} color={Colors.textMuted} />
           <Text style={styles.emptyTitle}>Find something to watch</Text>
           <Text style={styles.emptyText}>
-            Type a title, or ask for what you're in the mood for. What you add here counts extra toward
-            your recommendations.
+            Type a title or a person, or describe what you're in the mood for. What you add here counts
+            extra toward your recommendations.
           </Text>
           <View style={styles.examples}>
             {EXAMPLES.map(e => (
               <TouchableOpacity key={e} style={styles.example} onPress={() => tryExample(e)} accessibilityRole="button">
-                <Ionicons name="sparkles" size={13} color={Colors.accent} />
+                <Ionicons name="search" size={13} color={Colors.accent} />
                 <Text style={styles.exampleText}>{e}</Text>
               </TouchableOpacity>
             ))}
@@ -255,6 +201,16 @@ export default function SearchScreen() {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, 16) + 80 }}
+          ListHeaderComponent={meta && searched === q ? (
+            <View style={styles.smartHeader}>
+              {meta.headline ? <Text style={styles.smartHeadline} numberOfLines={2}>{meta.headline}</Text> : null}
+              <View style={styles.chips}>
+                {meta.understood.map(u => (
+                  <View key={u} style={styles.chip}><Text style={styles.chipText}>{u}</Text></View>
+                ))}
+              </View>
+            </View>
+          ) : null}
           renderItem={({ item }) => renderRow(item)}
         />
       )}
@@ -271,16 +227,14 @@ export default function SearchScreen() {
 }
 
 const styles = StyleSheet.create({
-  askRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginBottom: 8,
-    paddingHorizontal: 14, paddingVertical: 11, borderRadius: 12,
-    backgroundColor: 'rgba(245,197,24,0.10)', borderWidth: 1, borderColor: 'rgba(245,197,24,0.35)',
+  smartHeader: { paddingTop: 4, paddingBottom: 8, gap: 8 },
+  smartHeadline: { color: Colors.textPrimary, fontSize: 17, fontWeight: '800' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  chip: {
+    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12,
+    backgroundColor: 'rgba(245,197,24,0.12)', borderWidth: 1, borderColor: 'rgba(245,197,24,0.35)',
   },
-  askText: { flex: 1, color: Colors.accent, fontWeight: '700', fontSize: 14 },
-  askQuery: { color: Colors.textPrimary, fontWeight: '600' },
-  aiHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10 },
-  aiHeadline: { flex: 1, color: Colors.textPrimary, fontSize: 16, fontWeight: '800' },
-  backLink: { color: Colors.accent, fontSize: 13, fontWeight: '700' },
+  chipText: { color: Colors.accent, fontSize: 12, fontWeight: '700' },
   examples: { gap: 8, alignSelf: 'stretch', marginTop: 10 },
   example: {
     flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 11,

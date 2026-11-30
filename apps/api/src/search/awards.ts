@@ -1,7 +1,7 @@
 import { logger } from '../lib/logger';
 
 /**
- * Award winners (and nominees) from Wikidata, for the AI search ("Oscar winners in the last
+ * Award winners (and nominees) from Wikidata, for smart search ("Oscar winners in the last
  * 5 years"). TMDB has no award data. Years are ceremony years (Wikidata's "point in time").
  * Coverage is good for the Oscars and patchy elsewhere; the agent is told so.
  *

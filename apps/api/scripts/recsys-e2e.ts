@@ -50,7 +50,11 @@ const list = (f: Fake) => ({
   vote_average: f.vote, vote_count: f.votes, popularity: f.pop, original_language: 'en',
 });
 let tmdbCalls = 0;
-const claudeRequests: any[] = [];
+// Fake people for smart search: an actor in every 5th title, a director of every 7th movie.
+const FAKE_PEOPLE = [
+  { id: 900, name: 'Fake Star', dept: 'Acting', works: (f: Fake) => f.id % 5 === 0 },
+  { id: 901, name: 'Fake Director', dept: 'Directing', works: (f: Fake) => f.type === 'movie' && f.id % 7 === 0 },
+];
 const BREACHED = ['correct horse battery staple', 'Tr0ub4dor&3', 'hunter2hunter2'];
 let pwnedDown = false;
 const realFetch = globalThis.fetch;
@@ -60,6 +64,15 @@ globalThis.fetch = (async (input: any, init?: any) => {
     const { gzipSync } = await import('node:zlib');
     const tsv = ['tconst\taverageRating\tnumVotes', ...fakes.map(f => `${imdbIdOf(f)}\t${imdbRatingOf(f)}\t${1000 + f.id}`)].join('\n');
     return new Response(gzipSync(tsv), { status: 200 });
+  }
+  if (url.hostname === 'query.wikidata.org' && /\bp:P(166|1411)\b/.test(url.searchParams.get('query') ?? '')) {
+    // Award winners: the fake "Oscar" goes to movies with id % 9 === 1, one per ceremony year.
+    const q = url.searchParams.get('query')!;
+    const [, from, to] = q.match(/\?year >= (\d+) && \?year <= (\d+)/)!;
+    const winners = fakes.filter(f => f.type === 'movie' && f.id % 9 === 1);
+    const bindings = winners.map((f, i) => ({ imdb: { value: imdbIdOf(f) }, year: { value: String(2026 - i) }, won: { value: 'true' } }))
+      .filter(b => Number(b.year.value) >= Number(from) && Number(b.year.value) <= Number(to));
+    return new Response(JSON.stringify({ results: { bindings } }), { status: 200, headers: { 'content-type': 'application/json' } });
   }
   if (url.hostname === 'query.wikidata.org') {
     const ids = [...(url.searchParams.get('query') ?? '').matchAll(/"(tt\d+)"/g)].map(m => m[1]);
@@ -75,31 +88,6 @@ globalThis.fetch = (async (input: any, init?: any) => {
       ];
     });
     return new Response(JSON.stringify({ results: { bindings } }), { status: 200, headers: { 'content-type': 'application/json' } });
-  }
-  if (url.hostname === 'api.anthropic.com') {
-    // Scripted stand-in for Claude, to test the AI search plumbing (no real model involved).
-    const body = JSON.parse(String(init?.body ?? '{}'));
-    claudeRequests.push(body);
-    const msgs = body.messages as any[];
-    const last = msgs[msgs.length - 1];
-    const toolResults = Array.isArray(last.content) ? last.content.filter((b: any) => b.type === 'tool_result') : [];
-    const reply = (content: any[], stop: string) => new Response(JSON.stringify({
-      id: `msg_${claudeRequests.length}`, type: 'message', role: 'assistant', model: body.model, content,
-      stop_reason: stop, stop_sequence: null, usage: { input_tokens: 100, output_tokens: 50 },
-    }), { status: 200, headers: { 'content-type': 'application/json' } });
-    if (!toolResults.length) {
-      return reply([
-        { type: 'text', text: 'Looking.' },
-        { type: 'tool_use', id: 'tu_1', name: 'discover', input: { media_type: 'movie', genres: ['comedy'], sort: 'popular' } },
-        { type: 'tool_use', id: 'tu_2', name: 'recommend_for_me', input: { media_type: 'movie', genres: ['comedy'] } },
-      ], 'tool_use');
-    }
-    if (toolResults.some((b: any) => b.tool_use_id === 'tu_1')) {
-      const text = toolResults.map((b: any) => typeof b.content === 'string' ? b.content : b.content.map((c: any) => c.text).join('')).join('\n');
-      const keys = [...text.matchAll(/^(movie:\d+)/gm)].map(m => m[1]).slice(0, 5);
-      return reply([{ type: 'tool_use', id: 'tu_3', name: 'show_results', input: { headline: 'Comedies for you', keys: [...keys, 'movie:424242'] } }], 'tool_use');
-    }
-    return reply([{ type: 'text', text: 'Done.' }], 'end_turn');
   }
   if (url.hostname === 'api.pwnedpasswords.com') {
     // Stand-in for Have I Been Pwned: these passwords are "breached"; the rest are not.
@@ -125,6 +113,7 @@ globalThis.fetch = (async (input: any, init?: any) => {
     const prov = q.get('with_watch_providers'); if (prov) { const ps = prov.split('|').map(Number); r = r.filter(f => f.providers.some(x => ps.includes(x))); }
     const gte = q.get(`${df}.gte`); if (gte) r = r.filter(f => f.date >= gte);
     const lte = q.get(`${df}.lte`); if (lte) r = r.filter(f => f.date <= lte);
+    const kw = q.get('with_keywords'); if (kw) { const ks = kw.split('|').map(Number); r = r.filter(f => f.kw.some(x => ks.includes(x))); }
     const cert = q.get('certification'); if (cert) { const cs = cert.split('|'); r = r.filter(f => cs.includes(certOf(f))); }
     const rg = q.get('release_date.gte'), rl = q.get('release_date.lte');
     if (rg || rl) r = r.filter(f => usTheatrical(f).some(d => (!rg || d >= rg) && (!rl || d <= rl)));
@@ -134,15 +123,38 @@ globalThis.fetch = (async (input: any, init?: any) => {
     const page = Number(q.get('page') ?? 1);
     return json({ page, results: r.slice((page - 1) * 20, page * 20).map(list) });
   }
-  if (p === '/search/multi') {
+  if (p === '/search/multi' || p === '/search/movie' || p === '/search/tv') {
     // "Movie 12" / "Show 7"; a query matches titles containing it, plus a person to be ignored.
     const query = (q.get('query') ?? '').toLowerCase();
     const page = Number(q.get('page') ?? 1);
-    const hits = fakes.filter(f => (f.type === 'movie' ? `movie ${f.id}` : `show ${f.id}`).includes(query));
+    const only = p.split('/').pop();
+    const hits = fakes.filter(f => (only === 'multi' || f.type === only) && (f.type === 'movie' ? `movie ${f.id}` : `show ${f.id}`).includes(query));
     const results = [{ id: 999999, media_type: 'person', name: 'Somebody' }, ...hits.map(f => ({ ...list(f), media_type: f.type }))];
     return json({ page, results: results.slice((page - 1) * 20, page * 20) });
   }
-  m = p.match(/^\/(movie|tv)\/(\d+)\/recommendations$/);
+  if (p === '/search/person') {
+    const query = (q.get('query') ?? '').toLowerCase();
+    const people = FAKE_PEOPLE.filter(x => x.name.toLowerCase().includes(query));
+    return json({ results: people.map(x => ({ id: x.id, name: x.name, popularity: 10, known_for_department: x.dept, known_for: [] })) });
+  }
+  m = p.match(/^\/person\/(\d+)\/combined_credits$/);
+  if (m) {
+    const person = FAKE_PEOPLE.find(x => x.id === Number(m![1]))!;
+    const works = fakes.filter(f => person.works(f)).map(f => ({ ...list(f), media_type: f.type }));
+    return json(person.dept === 'Directing'
+      ? { cast: [], crew: works.map(w => ({ ...w, job: 'Director' })) }
+      : { cast: works.map(w => ({ ...w, character: 'Lead' })), crew: [] });
+  }
+  if (p === '/search/keyword') {
+    const query = (q.get('query') ?? '').toLowerCase();
+    return json({ results: query === 'heist' ? [{ id: 7, name: 'heist' }] : [] });
+  }
+  m = p.match(/^\/find\/(tt\d+)$/);
+  if (m) {
+    const f = fakes.find(x => imdbIdOf(x) === m![1]);
+    return json({ movie_results: f?.type === 'movie' ? [list(f)] : [], tv_results: f?.type === 'tv' ? [list(f)] : [] });
+  }
+  m = p.match(/^\/(movie|tv)\/(\d+)\/(?:recommendations|similar)$/);
   if (m) {
     const src = fakes.find(f => f.id === Number(m![2]))!;
     const recs = fakes.filter(f => f.type === src.type && f.id !== src.id && f.genres.some(g => src.genres.includes(g))).slice(0, 20);
@@ -775,29 +787,61 @@ try {
     ok('sign out of all other devices');
   }
 
-  // 21. AI search (natural language → tool calls → results)
+  // 21. Smart search (no AI): requests read as filters, answered from real data
   {
-    const aiT = await tokenFor('ai_user');
-    const noKey = await call('POST', `${base}/ask`, { query: 'comedies I would like' }, aiT);
-    assert.equal(noKey.status, 503);
-    assert.equal(noKey.body.code, 'ai_unavailable');
-    process.env.ANTHROPIC_API_KEY = 'test-key';
-    const r = await call('POST', `${base}/ask`, { query: 'comedies I would like' }, aiT);
-    assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.equal(r.body.headline, 'Comedies for you');
-    assert.ok(r.body.items.length > 0 && r.body.items.length <= 5);
-    assert.ok(r.body.items.every((i: any) => i.type === 'movie' && byKey.get(`movie:${i.id}`)!.genres.includes(35)), 'only real comedy titles from the lookups');
-    assert.ok(!r.body.items.some((i: any) => i.id === 424242), 'a key the model made up must be dropped');
-    assert.ok(r.body.items.every((i: any) => 'myStatus' in i));
-    const first = claudeRequests[0];
-    assert.equal(first.model, 'claude-opus-5-5');
-    assert.equal(first.output_config.effort, 'low');
-    assert.equal(first.fallbacks, 'default');
-    assert.ok(first.tools.some((t: any) => t.name === 'award_winners') && first.tools.some((t: any) => t.name === 'titles_with_people'));
-    assert.equal((await call('POST', `${base}/ask`, { query: 'x' }, aiT)).status, 400);
-    assert.equal((await call('POST', `${base}/ask`, { query: 'comedies' })).status, 401);
-    delete process.env.ANTHROPIC_API_KEY;
-    ok('AI search: runs tool calls against the catalog, returns only real titles (made-up ones dropped), and says when no key is set');
+    const { parseQuery } = await import('../src/search/parse');
+    const now = new Date('2026-11-30');
+    const pq = (t: string) => parseQuery(t, now);
+    assert.deepEqual([pq('Oscar winners in the last 5 years').award, pq('Oscar winners in the last 5 years').yearFrom], ['oscar_any', 2022]);
+    const leo = pq('drama movies with Leonardo DiCaprio');
+    assert.deepEqual([leo.mediaType, leo.genres, leo.people, leo.role], ['movie', ['drama'], ['leonardo dicaprio'], 'actor']);
+    assert.equal(pq("comedies I'd like based on my viewing history").personal, true);
+    assert.deepEqual([pq('horror from the 80s').yearFrom, pq('horror from the 80s').yearTo], [1980, 1989]);
+    assert.deepEqual([pq('korean thrillers on netflix').language, pq('korean thrillers on netflix').providers], ['ko', [8]]);
+    assert.equal(pq('movies like Inception').similarTo, 'inception');
+    assert.equal(pq('movies directed by greta gerwig').role, 'director');
+    ok('reads requests: awards + years, genres + people + role, "for me", decades, language + service, "like X"');
+
+    const smT = await tokenFor('smart_user');
+    const S = async (text: string) => (await call('GET', `${base}/search?q=${encodeURIComponent(text)}`, undefined, smT)).body;
+    const fk = (i: any) => byKey.get(`${i.type}:${i.id}`)!;
+
+    const star = await S('Fake Star comedies');
+    assert.equal(star.mode, 'smart');
+    assert.ok(star.items.length > 0 && star.items.every((i: any) => fk(i).id % 5 === 0 && fk(i).genres.includes(35)), 'actor + genre');
+    assert.match(star.headline, /comedy .*with Fake Star/i);
+    const dir = await S('movies directed by Fake Director');
+    assert.ok(dir.items.length > 0 && dir.items.every((i: any) => i.type === 'movie' && fk(i).id % 7 === 0));
+    ok(`people: "Fake Star comedies" → ${star.items.length} of their comedies; "directed by" → their films`);
+
+    const osc = await S('Oscar winners in the last 5 years');
+    assert.ok(osc.items.length > 0 && osc.items.length <= 5 && osc.items.every((i: any) => fk(i).id % 9 === 1), 'award winners for those ceremonies');
+    assert.ok(osc.understood.includes('Oscar') && osc.understood.includes('2022–2026'));
+    ok(`awards: "Oscar winners in the last 5 years" → ${osc.items.length} winners (${osc.headline})`);
+
+    for (const k of (await post('/deck', { userId: 'smart_user', filters: { contentType: 'movie', genres: [35] }, limit: 3 })).body.items) {
+      await call('POST', `${base}/feedback`, { key: k.key, action: 'seen_up' }, smT);
+    }
+    const mine = await S("comedy movies I'd like");
+    assert.ok(mine.items.length > 0 && mine.items.every((i: any) => i.type === 'movie' && fk(i).genres.includes(35)));
+    assert.ok(mine.items.every((i: any) => i.myStatus !== 'watched'), 'already-watched titles left out');
+    assert.ok(mine.understood.includes('For you'));
+    ok("personal: \"comedy movies I'd like\" → the user's own recommender, comedies only, nothing already watched");
+
+    const seedF = fakes.find(f => f.type === 'movie')!;
+    const like = await S(`movies like Movie ${seedF.id}`);
+    assert.ok(like.items.length > 0 && like.items.every((i: any) => i.type === 'movie' && i.id !== seedF.id && fk(i).genres.some((g: number) => seedF.genres.includes(g))));
+    assert.match(like.headline, new RegExp(`like Movie ${seedF.id}`));
+    const heist = await S('heist movies');
+    assert.ok(heist.items.length > 0 && heist.items.every((i: any) => fk(i).kw.includes(7)), 'theme keyword');
+    ok('"movies like X" → similar titles; "heist movies" → the heist keyword');
+
+    const plain = await S(`movie ${seedF.id}`);
+    assert.equal(plain.mode, 'titles', 'a title typed exactly stays a title search');
+    assert.equal(`${plain.items[0].type}:${plain.items[0].id}`, `movie:${seedF.id}`);
+    const person = await S('fake star');
+    assert.equal(person.mode, 'smart'); assert.equal(person.headline, 'Titles with Fake Star');
+    ok('plain titles stay title searches (even ones containing "movie"); a bare name shows that person\'s titles');
   }
 
   // 13. Varied first decks + onboarding "show more"

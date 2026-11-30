@@ -116,17 +116,19 @@ export function sendSearchFeedback(item: MediaItem, action: 'like' | 'seen') {
 
 export type SearchResult = MediaItem & { myStatus: 'saved' | 'watched' | null };
 
-export async function searchTitles(query: string, signal?: AbortSignal): Promise<SearchResult[]> {
-  const { items } = await apiFetch<{ items: SearchResult[] }>(`/api/recs/search?q=${encodeURIComponent(query)}`, { signal });
-  return items;
-}
+export type SearchResponse = {
+  items: SearchResult[];
+  /** 'titles' = title matches; 'smart' = the request was understood ("drama movies with …"). */
+  mode: 'titles' | 'smart';
+  headline: string | null;
+  /** What was understood, as short labels ("Drama", "Leonardo DiCaprio", "2010–2019"). */
+  understood: string[];
+};
 
-/**
- * AI search: a natural-language request ("Oscar winners in the last 5 years", "comedies I'd like")
- * answered by the server with real titles and a short headline. Can take several seconds.
- */
-export async function askAI(query: string): Promise<{ headline: string; items: SearchResult[] }> {
-  return apiFetch<{ headline: string; items: SearchResult[] }>('/api/recs/ask', { body: { query } });
+/** Title search, or smart search when the request describes what to find (no AI service). */
+export async function searchTitles(query: string, signal?: AbortSignal): Promise<SearchResponse> {
+  const r = await apiFetch<Partial<SearchResponse> & { items: SearchResult[] }>(`/api/recs/search?q=${encodeURIComponent(query)}`, { signal });
+  return { items: r.items, mode: r.mode ?? 'titles', headline: r.headline ?? null, understood: r.understood ?? [] };
 }
 
 /** Opening a search result is a light interest signal for recommendations. Best effort. */

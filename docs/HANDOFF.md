@@ -251,4 +251,4 @@ Work happens in a Claude Code cloud session on a checkout of the repo, is tested
 15. Watchlist search; past watch parties hidden; trailer strip above the title on all cards; HBO Max label; web name "Movee - Discover your next watch".
 16. Login hardening: weak/breached passwords refused (Have I Been Pwned), change password + sign out other devices, recovery codes with Forgot password. "Liked" relabelled "To Watch" on profiles and the feed.
 17. 5-star "How was it?" (no captions); no "Because you …" labels on cards.
-18. AI search in the Search tab (Claude + TMDB/Wikidata/recommender tools); needs ANTHROPIC_API_KEY on the API service.
+18. AI search tried, then replaced by rule-based smart search (no API key): people, awards, genres, years, services, languages, "for me", "like X".

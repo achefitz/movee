@@ -239,7 +239,7 @@ export class RecsService {
 
     await this.refreshRottenTomatoes(ranked.map(s => s.item));
     const out = ranked.map(s => this.toDeckItem({ ...s, item: this.catalog.known.get(s.item.key) ?? s.item }));
-    // AI search uses the ranker too, but its picks aren't swipe cards: don't log them as impressions.
+    // Smart search ("comedies I'd like") uses the ranker too, but its picks aren't swipe cards: don't log them.
     if (opts.logImpressions === false) return out;
     await this.store.logImpressions(ranked.map((s, i) => ({
       id: out[i].impressionId,
@@ -485,13 +485,13 @@ export class RecsService {
   }
 
   /** App-shaped items for catalog keys, in order, with the user's saved/watched status. */
-  async itemsWithStatus(userId: string, keys: string[]) {
+  async itemsWithStatus(userId: string, keys: string[], opts: { enrich?: boolean } = {}) {
     const [got, hist] = await Promise.all([this.catalog.getItems(keys), this.store.getUserInteractions(userId)]);
     const status = new Map(hist.filter(h => !h.hidden).map(h => [h.itemKey, h.action]));
     // Details (IMDb id, providers, age rating) for titles that came from lists, then RT scores.
-    const enriched = await this.catalog.enrich(keys.flatMap(k => got.get(k) ?? []));
+    const enriched = opts.enrich === false ? got : await this.catalog.enrich(keys.flatMap(k => got.get(k) ?? []));
     const items = keys.flatMap(k => enriched.get(k) ?? got.get(k) ?? []);
-    await this.refreshRottenTomatoes(items);
+    if (opts.enrich !== false) await this.refreshRottenTomatoes(items);
     return items.map(it => {
       const a = status.get(it.key);
       return {
@@ -501,7 +501,19 @@ export class RecsService {
     });
   }
 
-  /** The user's own titles for the AI search: saved, watched, or rated highly. */
+  /** Order titles by how well they fit this user's taste (same model as the deck). */
+  async rankForUser(userId: string, items: CatalogItem[]): Promise<CatalogItem[]> {
+    if (!items.length) return items;
+    const history = await this.store.getUserInteractions(userId);
+    const histItems = await this.catalog.getItems(history.slice(-300).map(h => h.itemKey));
+    const profile = buildProfile(userId, history, histItems);
+    const byKey = new Map(items.map(i => [i.key, i]));
+    const cands = new Map<string, Candidate>([...byKey.keys()].map(k => [k, { key: k, sources: {} }]));
+    const scored = scoreCandidates(cands, byKey, () => true, profile, this.stats, this.model, Date.now());
+    return scored.sort((a, b) => b.score - a.score).map(s => s.item);
+  }
+
+  /** The user's own titles for smart search: saved, watched, or rated highly. */
   async myLists(userId: string) {
     const hist = (await this.store.getUserInteractions(userId)).filter(h => !h.hidden).sort((a, b) => b.ts - a.ts);
     return {
