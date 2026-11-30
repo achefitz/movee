@@ -167,7 +167,10 @@ export class RecsService {
     return this.statsBuilding;
   }
 
-  async deck(userId: string, f: DeckFilters, exclude: string[], limit: number, favoriteGenres: number[] = []): Promise<DeckItem[]> {
+  async deck(
+    userId: string, f: DeckFilters, exclude: string[], limit: number, favoriteGenres: number[] = [],
+    opts: { logImpressions?: boolean } = {},
+  ): Promise<DeckItem[]> {
     const now = Date.now();
     void this.refreshStats(); // stale-while-revalidate
     const [history, clicks] = await Promise.all([
@@ -236,6 +239,8 @@ export class RecsService {
 
     await this.refreshRottenTomatoes(ranked.map(s => s.item));
     const out = ranked.map(s => this.toDeckItem({ ...s, item: this.catalog.known.get(s.item.key) ?? s.item }));
+    // AI search uses the ranker too, but its picks aren't swipe cards: don't log them as impressions.
+    if (opts.logImpressions === false) return out;
     await this.store.logImpressions(ranked.map((s, i) => ({
       id: out[i].impressionId,
       userId,
@@ -477,6 +482,34 @@ export class RecsService {
     // Titles everyone already saved are the surest picks: always first, never pushed down for variety.
     const all = second.filter(s => (liked.get(s.item.key) ?? 0) >= n).sort((x, y) => y.score - x.score).map(s => s.item.key);
     return [...new Set([...all, ...ranked])].slice(0, size);
+  }
+
+  /** App-shaped items for catalog keys, in order, with the user's saved/watched status. */
+  async itemsWithStatus(userId: string, keys: string[]) {
+    const [got, hist] = await Promise.all([this.catalog.getItems(keys), this.store.getUserInteractions(userId)]);
+    const status = new Map(hist.filter(h => !h.hidden).map(h => [h.itemKey, h.action]));
+    // Details (IMDb id, providers, age rating) for titles that came from lists, then RT scores.
+    const enriched = await this.catalog.enrich(keys.flatMap(k => got.get(k) ?? []));
+    const items = keys.flatMap(k => enriched.get(k) ?? got.get(k) ?? []);
+    await this.refreshRottenTomatoes(items);
+    return items.map(it => {
+      const a = status.get(it.key);
+      return {
+        ...toMediaItem(this.catalog.known.get(it.key) ?? it),
+        myStatus: a === 'like' ? 'saved' as const : a?.startsWith('seen') ? 'watched' as const : null,
+      };
+    });
+  }
+
+  /** The user's own titles for the AI search: saved, watched, or rated highly. */
+  async myLists(userId: string) {
+    const hist = (await this.store.getUserInteractions(userId)).filter(h => !h.hidden).sort((a, b) => b.ts - a.ts);
+    return {
+      watchlist: hist.filter(h => h.action === 'like').map(h => h.itemKey),
+      watched: hist.filter(h => h.action.startsWith('seen')).map(h => h.itemKey),
+      loved: hist.filter(h => h.action === 'seen_up' || (h.stars ?? 0) >= 4).map(h => h.itemKey),
+      disliked: hist.filter(h => h.action === 'seen_down' || h.action === 'skip').map(h => h.itemKey),
+    };
   }
 
   /** Catalog items for a stored party deck, in deck order, with fresh ratings. */

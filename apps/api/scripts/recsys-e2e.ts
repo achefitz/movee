@@ -50,6 +50,7 @@ const list = (f: Fake) => ({
   vote_average: f.vote, vote_count: f.votes, popularity: f.pop, original_language: 'en',
 });
 let tmdbCalls = 0;
+const claudeRequests: any[] = [];
 const BREACHED = ['correct horse battery staple', 'Tr0ub4dor&3', 'hunter2hunter2'];
 let pwnedDown = false;
 const realFetch = globalThis.fetch;
@@ -74,6 +75,31 @@ globalThis.fetch = (async (input: any, init?: any) => {
       ];
     });
     return new Response(JSON.stringify({ results: { bindings } }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }
+  if (url.hostname === 'api.anthropic.com') {
+    // Scripted stand-in for Claude, to test the AI search plumbing (no real model involved).
+    const body = JSON.parse(String(init?.body ?? '{}'));
+    claudeRequests.push(body);
+    const msgs = body.messages as any[];
+    const last = msgs[msgs.length - 1];
+    const toolResults = Array.isArray(last.content) ? last.content.filter((b: any) => b.type === 'tool_result') : [];
+    const reply = (content: any[], stop: string) => new Response(JSON.stringify({
+      id: `msg_${claudeRequests.length}`, type: 'message', role: 'assistant', model: body.model, content,
+      stop_reason: stop, stop_sequence: null, usage: { input_tokens: 100, output_tokens: 50 },
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (!toolResults.length) {
+      return reply([
+        { type: 'text', text: 'Looking.' },
+        { type: 'tool_use', id: 'tu_1', name: 'discover', input: { media_type: 'movie', genres: ['comedy'], sort: 'popular' } },
+        { type: 'tool_use', id: 'tu_2', name: 'recommend_for_me', input: { media_type: 'movie', genres: ['comedy'] } },
+      ], 'tool_use');
+    }
+    if (toolResults.some((b: any) => b.tool_use_id === 'tu_1')) {
+      const text = toolResults.map((b: any) => typeof b.content === 'string' ? b.content : b.content.map((c: any) => c.text).join('')).join('\n');
+      const keys = [...text.matchAll(/^(movie:\d+)/gm)].map(m => m[1]).slice(0, 5);
+      return reply([{ type: 'tool_use', id: 'tu_3', name: 'show_results', input: { headline: 'Comedies for you', keys: [...keys, 'movie:424242'] } }], 'tool_use');
+    }
+    return reply([{ type: 'text', text: 'Done.' }], 'end_turn');
   }
   if (url.hostname === 'api.pwnedpasswords.com') {
     // Stand-in for Have I Been Pwned: these passwords are "breached"; the rest are not.
@@ -747,6 +773,31 @@ try {
     assert.equal((await call('GET', `${A2}/me`, undefined, t3)).status, 200);
     assert.equal((await call('GET', `${A2}/me`, undefined, t4)).status, 401);
     ok('sign out of all other devices');
+  }
+
+  // 21. AI search (natural language → tool calls → results)
+  {
+    const aiT = await tokenFor('ai_user');
+    const noKey = await call('POST', `${base}/ask`, { query: 'comedies I would like' }, aiT);
+    assert.equal(noKey.status, 503);
+    assert.equal(noKey.body.code, 'ai_unavailable');
+    process.env.ANTHROPIC_API_KEY = 'test-key';
+    const r = await call('POST', `${base}/ask`, { query: 'comedies I would like' }, aiT);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.headline, 'Comedies for you');
+    assert.ok(r.body.items.length > 0 && r.body.items.length <= 5);
+    assert.ok(r.body.items.every((i: any) => i.type === 'movie' && byKey.get(`movie:${i.id}`)!.genres.includes(35)), 'only real comedy titles from the lookups');
+    assert.ok(!r.body.items.some((i: any) => i.id === 424242), 'a key the model made up must be dropped');
+    assert.ok(r.body.items.every((i: any) => 'myStatus' in i));
+    const first = claudeRequests[0];
+    assert.equal(first.model, 'claude-opus-5-5');
+    assert.equal(first.output_config.effort, 'low');
+    assert.equal(first.fallbacks, 'default');
+    assert.ok(first.tools.some((t: any) => t.name === 'award_winners') && first.tools.some((t: any) => t.name === 'titles_with_people'));
+    assert.equal((await call('POST', `${base}/ask`, { query: 'x' }, aiT)).status, 400);
+    assert.equal((await call('POST', `${base}/ask`, { query: 'comedies' })).status, 401);
+    delete process.env.ANTHROPIC_API_KEY;
+    ok('AI search: runs tool calls against the catalog, returns only real titles (made-up ones dropped), and says when no key is set');
   }
 
   // 13. Varied first decks + onboarding "show more"

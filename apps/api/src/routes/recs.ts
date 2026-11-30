@@ -4,6 +4,10 @@ import { requireAuth } from '../auth/middleware';
 import { logger } from '../lib/logger';
 import { getRecsService } from '../lib/stores';
 import type { RecsService } from '../recsys/service';
+import Anthropic from '@anthropic-ai/sdk';
+import { aiSearchAvailable, ask } from '../ask/agent';
+import { awardWinners } from '../ask/awards';
+import { RateLimiter } from '../auth/rateLimit';
 import type { User } from '../auth/store';
 import { DEFAULT_FILTERS, parseKey } from '../recsys/types';
 
@@ -92,6 +96,48 @@ router.get('/search', async (req, res) => {
     res.status(err.message?.includes('TMDB credentials') ? 503 : 500).json({ error: 'Search failed' });
   }
 });
+
+// AI search: natural-language requests ("Oscar winners in the last 5 years", "comedies I'd like").
+// Each call costs real API tokens, so it's limited per user and runs one at a time per user.
+const AskBody = z.object({ query: z.string().trim().min(2).max(300) });
+const askLimit = new RateLimiter(Number(process.env.AI_SEARCHES_PER_HOUR) || 30, 60 * 60_000);
+const asking = new Set<string>();
+
+router.post('/ask', async (req, res) => {
+  const parsed = AskBody.safeParse(req.body);
+  if (!parsed.success) return void res.status(400).json({ error: 'Type what you are looking for.' });
+  if (!aiSearchAvailable()) return void res.status(503).json({ error: 'AI search isn\'t set up on this server (no Anthropic API key).', code: 'ai_unavailable' });
+  const userId = req.user!.id;
+  const wait = askLimit.retryAfter(userId);
+  if (wait) return void res.status(429).json({ error: `You've done a lot of AI searches. Try again in ${Math.ceil(wait / 60)} min.` });
+  if (asking.has(userId)) return void res.status(429).json({ error: 'One AI search at a time.' });
+  askLimit.hit(userId);
+  asking.add(userId);
+  const t0 = Date.now();
+  try {
+    const svc = await getRecsService();
+    const r = await ask(svc, userId, parsed.data.query);
+    const items = await svc.itemsWithStatus(userId, r.keys);
+    logger.info({ ms: Date.now() - t0, results: items.length }, 'ai search');
+    res.set('Cache-Control', 'no-store');
+    res.json({ headline: r.headline, items });
+  } catch (err: any) {
+    logger.error({ err: err.message, status: err.status }, 'ai search failed');
+    const busy = err instanceof Anthropic.RateLimitError || err instanceof Anthropic.InternalServerError;
+    res.status(busy ? 503 : 500).json({ error: busy ? 'AI search is busy right now. Try again in a moment.' : 'AI search failed. Try again.' });
+  } finally {
+    asking.delete(userId);
+  }
+});
+
+// Award lookups are slow the first time (Wikidata); warm the common ones once at startup.
+if (aiSearchAvailable() && process.env.NODE_ENV !== 'test') {
+  const year = new Date().getFullYear();
+  setTimeout(() => {
+    void awardWinners('oscar_best_picture', year - 10, year).catch(() => {});
+    void awardWinners('oscar_any', year - 5, year).catch(() => {});
+  }, 5000).unref();
+}
 
 router.post('/search/click', handle(SearchClickBody, async (b, svc, userId) => {
   await svc.searchClick(userId, b.query, b.key);

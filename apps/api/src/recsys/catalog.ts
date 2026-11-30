@@ -27,7 +27,7 @@ async function mapLimit<T, R>(xs: T[], limit: number, fn: (x: T) => Promise<R>):
   return out;
 }
 
-function fromListResult(raw: any, type: MediaType, now = Date.now()): CatalogItem | null {
+export function fromListResult(raw: any, type: MediaType, now = Date.now()): CatalogItem | null {
   if (!raw?.id || !raw.poster_path) return null;
   const title = type === 'movie' ? raw.title || raw.original_title : raw.name || raw.original_name;
   if (!title) return null;

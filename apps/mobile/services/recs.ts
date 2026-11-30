@@ -121,6 +121,14 @@ export async function searchTitles(query: string, signal?: AbortSignal): Promise
   return items;
 }
 
+/**
+ * AI search: a natural-language request ("Oscar winners in the last 5 years", "comedies I'd like")
+ * answered by the server with real titles and a short headline. Can take several seconds.
+ */
+export async function askAI(query: string): Promise<{ headline: string; items: SearchResult[] }> {
+  return apiFetch<{ headline: string; items: SearchResult[] }>('/api/recs/ask', { body: { query } });
+}
+
 /** Opening a search result is a light interest signal for recommendations. Best effort. */
 export function logSearchClick(item: MediaItem, query: string) {
   apiFetch('/api/recs/search/click', { body: { key: keyOf(item), query: query.slice(0, 100) } }).catch(() => {});

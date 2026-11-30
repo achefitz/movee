@@ -33,8 +33,8 @@ open items) is `docs/HANDOFF.md`.
 - `TMDB_READ_ACCESS_TOKEN` (or `TMDB_API_KEY`) in `.env`; required for real data.
 - `DATABASE_URL`: Postgres for accounts, sessions, friends, swipes, cached titles, trained models.
   Optional for trying things out; without it everything is in memory and lost on restart.
-- `ANTHROPIC_API_KEY`: optional; Profile tab's "viewer type" label via Claude Haiku
-  (`apps/api/src/routes/viewer-type.ts`), rule-based label otherwise.
+- `ANTHROPIC_API_KEY`: optional; needed for AI search (Search tab) and the Profile tab's "viewer type" label
+  via Claude Haiku (`apps/api/src/routes/viewer-type.ts`, rule-based label otherwise).
 - `TRUST_PROXY`: set behind a reverse proxy so rate limits see real client IPs. `SIGNUP_LIMIT_PER_HOUR`
   (default 10 per IP).
 - `apps/mobile`: `EXPO_PUBLIC_API_URL` (default `http://localhost:8080`; use a LAN IP on a phone).
@@ -128,6 +128,16 @@ open items) is `docs/HANDOFF.md`.
   genre like and seed retrieval first; opened results nudge taste at half weight without counting as
   seen; neighbours of searched titles get `SEARCH_SEED_BOOST` in co-visitation/i2i and a score lift
   (`SEARCH_LIFT`, half-life 14 days) that is not a feature, so training data is unaffected.
+- **AI search** (`apps/api/src/ask/`): `POST /api/recs/ask {query}` → `{headline, items}`. Claude
+  (`claude-opus-5-5`, effort `low`, server-side refusal fallbacks) runs the SDK tool runner over our own
+  tools: `search_titles`, `find_person` + `titles_with_people` (TMDB combined credits), `discover` (genre,
+  years, keyword, language, rating), `award_winners` (`awards.ts`: Wikidata SPARQL by award QID,
+  ceremony years, cached 24 h, Oscars warmed at startup; coverage is patchy outside the Oscars),
+  `recommend_for_me` (the user's own ranker via `deck(..., {logImpressions:false})`), `my_titles`, and
+  `show_results`, which only accepts keys a tool returned (no invented titles). Needs
+  `ANTHROPIC_API_KEY` (503 `ai_unavailable` without it); limited to `AI_SEARCHES_PER_HOUR` (default 30)
+  per user and one at a time. App: the Search tab keeps live title search; Enter, the "Ask AI" row or
+  an example prompt runs AI search. e2e uses a scripted fake Claude (`api.anthropic.com` in the fake fetch).
 - **Watch parties (groups)** (`routes/parties.ts`, `parties/store.ts`; tables `watch_parties`,
   `watch_party_members`, `watch_party_votes`): one "Start a watch party" button in Social
   (`components/WatchParties.tsx`) → pick up to 6 people you follow or who follow you, Movies/TV and
