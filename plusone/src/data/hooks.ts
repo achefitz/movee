@@ -1,0 +1,97 @@
+import { useEffect } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { backend } from './index';
+import type { NewGroupInput, ReportReason } from '../lib/types';
+
+export const qk = {
+  movies: ['movies'] as const,
+  theaters: ['theaters'] as const,
+  showtimes: (movieId: string) => ['showtimes', movieId] as const,
+  showtime: (id: string) => ['showtime', id] as const,
+  groups: (f: object) => ['groups', f] as const,
+  myGroups: ['groups', 'mine'] as const,
+  group: (id: string) => ['group', id] as const,
+  messages: (id: string) => ['messages', id] as const,
+  me: ['me'] as const,
+};
+
+export const useMovies = () => useQuery({ queryKey: qk.movies, queryFn: () => backend.listMovies(), staleTime: 10 * 60_000 });
+export const useTheaters = () => useQuery({ queryKey: qk.theaters, queryFn: () => backend.listTheaters(), staleTime: 60 * 60_000 });
+export const useShowtimes = (movieId: string) =>
+  useQuery({ queryKey: qk.showtimes(movieId), queryFn: () => backend.listShowtimes(movieId) });
+export const useShowtime = (id: string) => useQuery({ queryKey: qk.showtime(id), queryFn: () => backend.getShowtime(id) });
+export const useGroups = (f: { showtimeId?: string; dayKey?: string; excludeMine?: boolean }) =>
+  useQuery({ queryKey: qk.groups(f), queryFn: () => backend.listGroups(f) });
+export const useMyGroups = () => useQuery({ queryKey: qk.myGroups, queryFn: () => backend.myGroups() });
+export const useGroup = (id: string) => useQuery({ queryKey: qk.group(id), queryFn: () => backend.getGroup(id) });
+export const useMe = () => useQuery({ queryKey: qk.me, queryFn: () => backend.getMe() });
+
+/** Chat messages, kept live with a realtime subscription. Also refreshes the group (joins, leaves, seats). */
+export function useMessages(groupId: string, enabled: boolean) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!enabled) return;
+    return backend.subscribeMessages(groupId, () => {
+      qc.invalidateQueries({ queryKey: qk.messages(groupId) });
+      qc.invalidateQueries({ queryKey: qk.group(groupId) });
+    });
+  }, [groupId, enabled, qc]);
+  return useQuery({ queryKey: qk.messages(groupId), queryFn: () => backend.listMessages(groupId), enabled });
+}
+
+/** After any group change, everything that shows counts or membership is stale. */
+function useInvalidateGroups() {
+  const qc = useQueryClient();
+  return () => Promise.all([
+    qc.invalidateQueries({ queryKey: ['groups'] }),
+    qc.invalidateQueries({ queryKey: ['group'] }),
+    qc.invalidateQueries({ queryKey: ['showtimes'] }),
+    qc.invalidateQueries({ queryKey: ['messages'] }),
+  ]);
+}
+
+export function useJoinGroup() {
+  const done = useInvalidateGroups();
+  return useMutation({
+    mutationFn: ({ id, inviteCode }: { id: string; inviteCode?: string }) => backend.joinGroup(id, inviteCode),
+    onSuccess: done,
+  });
+}
+export function useCreateGroup() {
+  const done = useInvalidateGroups();
+  return useMutation({ mutationFn: (i: NewGroupInput) => backend.createGroup(i), onSuccess: done });
+}
+export function useLeaveGroup() {
+  const done = useInvalidateGroups();
+  return useMutation({ mutationFn: (id: string) => backend.leaveGroup(id), onSuccess: done });
+}
+export function useRespondToRequest() {
+  const done = useInvalidateGroups();
+  return useMutation({
+    mutationFn: (a: { groupId: string; userId: string; approve: boolean }) => backend.respondToRequest(a.groupId, a.userId, a.approve),
+    onSuccess: done,
+  });
+}
+export function useSetSeat() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (a: { groupId: string; seat: string | null }) => backend.setSeat(a.groupId, a.seat),
+    onSuccess: (_d, a) => qc.invalidateQueries({ queryKey: qk.group(a.groupId) }),
+  });
+}
+export function useSendMessage(groupId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: string) => backend.sendMessage(groupId, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.messages(groupId) }),
+  });
+}
+export function useBlockUser() {
+  const done = useInvalidateGroups();
+  return useMutation({ mutationFn: (userId: string) => backend.blockUser(userId), onSuccess: done });
+}
+export function useReportUser() {
+  return useMutation({
+    mutationFn: (a: { userId: string; groupId?: string; reason: ReportReason; details?: string }) => backend.reportUser(a),
+  });
+}
