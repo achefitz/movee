@@ -4,17 +4,19 @@ create function public.t(label text, q text) returns text language plpgsql as $f
 declare r text; begin execute q into r; return label || ': ok ' || coalesce(r, ''); exception when others then return label || ': ERR ' || sqlerrm; end $f$;
 grant execute on function public.t to anon, authenticated;
 insert into auth.users values ('aaaaaaaa-0000-0000-0000-000000000000'),('bbbbbbbb-0000-0000-0000-000000000000'),('cccccccc-0000-0000-0000-000000000000'),('dddddddd-0000-0000-0000-000000000000');
-update profiles set verification_status='verified', first_name = upper(left(id::text,1)) where id::text not like 'c%';
+-- An account = confirmed phone + first name. C has neither yet.
+update auth.users set phone = '1646555000' || translate(left(id::text,1), 'abcd', '1234'), phone_confirmed_at = now() where id::text not like 'c%';
+update profiles set first_name = upper(left(id::text,1)) where id::text not like 'c%';
 select id as s1 from showtimes where starts_at > now() + interval '1 day' order by provider_id limit 1 \gset
 select id as s2 from showtimes where starts_at > now() + interval '1 day' order by provider_id offset 1 limit 1 \gset
 set role authenticated;
 set request.jwt.claim.sub = 'cccccccc-0000-0000-0000-000000000000';
-select t('unverified C creates group (expect verification_required)', format($$select create_group(%L,2,'open','public','hi')::text$$, :'s1'));
+select t('C without an account creates group (expect verification_required)', format($$select create_group(%L,2,'open','public','hi')::text$$, :'s1'));
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000000';
 select create_group(:'s1', 2, 'open', 'public', 'Meet at concessions') as g1 \gset
 select create_group(:'s2', 4, 'approval', 'private', '') as g2 \gset
 select t('A creates 2nd group same showtime (expect already_in_group)', format($$select create_group(%L,2,'open','public','')::text$$, :'s1'));
-select t('A updates own verification (expect denied)', $$update profiles set verification_status='verified' where id=auth.uid() returning 1$$);
+select t('A updates own name directly (expect denied)', $$update profiles set first_name='Zed' where id=auth.uid() returning 1$$);
 select t('A direct insert into group_members (expect denied)', format($$insert into group_members values (%L, auth.uid(), 'approved') returning 1$$, :'g2'));
 select t('A reads invite_code column (expect permission denied)', format($$select invite_code from groups where id=%L$$, :'g2'));
 select group_invite_code(:'g2') as code \gset
@@ -50,7 +52,12 @@ set request.jwt.claim.sub = 'dddddddd-0000-0000-0000-000000000000';
 select block_user('aaaaaaaa-0000-0000-0000-000000000000');
 select t('D joins g1 where nobody blocked (expect approved)', format($$select join_group(%L)::text$$, :'g1'));
 set request.jwt.claim.sub = 'cccccccc-0000-0000-0000-000000000000';
-reset role; update profiles set verification_status='verified' where id::text like 'c%'; set role authenticated;
+select t('C sets name before confirming a phone (expect ok, still no account)', $$select set_my_name('Cee', 'Dee')::text$$);
+select t('C is_verified without phone (expect false)', $$select is_verified()::text$$);
+reset role; update auth.users set phone = '16465550003', phone_confirmed_at = now() where id::text like 'c%'; set role authenticated;
+select t('C is_verified with phone and name (expect true)', $$select is_verified()::text$$);
+select t('C name stored as first name + last initial (expect Cee D)', $$select first_name || ' ' || last_initial from profiles where id = auth.uid()$$);
+select t('C blank name (expect invalid_name)', $$select set_my_name('   ', 'x')::text$$);
 select t('C preview invite', format($$select (member_count||'/'||capacity) from preview_invite(%L)$$, :'code'));
 set request.jwt.claim.sub = 'dddddddd-0000-0000-0000-000000000000';
 select t('D (blocked A) joins g2 with code (expect cannot_join)', format($$select join_group(%L,%L)::text$$, :'g2', :'code'));
@@ -63,17 +70,18 @@ reset role;
 insert into auth.users (id, phone, phone_confirmed_at) values
   ('eeeeeeee-0000-0000-0000-000000000000', '12125550001', now()),
   ('ffffffff-0000-0000-0000-000000000000', '12125550002', now()),
-  ('99999999-0000-0000-0000-000000000000', '12125550003', null);
-update profiles set verification_status='verified', first_name = upper(left(id::text,1)) where id::text ~ '^(e|f|9)';
-select 'phone hashes stored (expect 2): ' || count(*) from phone_hashes where user_id::text ~ '^(e|f|9)';
-select phone_hash('+1 (212) 555-0002') as hf, phone_hash('12125550003') as hg \gset
+  ('99999999-0000-0000-0000-000000000000', '12125550003', now()),
+  ('88888888-0000-0000-0000-000000000000', '12125550004', null);
+update profiles set first_name = upper(left(id::text,1)) where id::text ~ '^(e|f|9|8)';
+select 'phone hashes stored, unconfirmed H left out (expect 3): ' || count(*) from phone_hashes where user_id::text ~ '^(e|f|9|8)';
+select phone_hash('+1 (212) 555-0002') as hf, phone_hash('12125550004') as hh \gset
 select id as s3 from showtimes where starts_at > now() + interval '1 day' order by provider_id offset 2 limit 1 \gset
 select id as s4 from showtimes where starts_at > now() + interval '1 day' order by provider_id offset 3 limit 1 \gset
 set role authenticated;
 set request.jwt.claim.sub = 'eeeeeeee-0000-0000-0000-000000000000';
 select t('E reads phone_hashes (expect 0)', $$select count(*)::text from phone_hashes$$);
 select t('E calls phone_hash (expect permission denied)', $$select phone_hash('1')$$);
-select t('E matches F, unconfirmed G, stranger (expect 1, F)', format($$select count(*) || ' ' || string_agg(left(id::text,1), '') from match_contacts(array[%L, %L, repeat('0',64)])$$, :'hf', :'hg'));
+select t('E matches F, unconfirmed H, stranger (expect 1 f)', format($$select count(*) || ' ' || string_agg(left(id::text,1), '') from match_contacts(array[%L, %L, repeat('0',64)])$$, :'hf', :'hh'));
 select t('E adds F (expect outgoing)', $$select send_friend_request('ffffffff-0000-0000-0000-000000000000')$$);
 select t('E adds F again (expect outgoing)', $$select send_friend_request('ffffffff-0000-0000-0000-000000000000')$$);
 select t('E adds self (expect cannot_add)', $$select send_friend_request(auth.uid())$$);
@@ -110,3 +118,8 @@ set request.jwt.claim.sub = 'ffffffff-0000-0000-0000-000000000000';
 select t('F friendships after E blocked F (expect 0)', $$select count(*)::text from friendships$$);
 set role anon;
 select t('anon match_contacts (expect permission denied)', $$select count(*)::text from match_contacts(array['x'])$$);
+set role authenticated;
+set request.jwt.claim.sub = '88888888-0000-0000-0000-000000000000';
+select t('H with a name but unconfirmed phone creates group (expect verification_required)', format($$select create_group(%L,2,'open','public','')::text$$, :'s4'));
+set role anon;
+select t('anon set_my_name (expect permission denied)', $$select set_my_name('x')::text$$);

@@ -7,7 +7,7 @@ Expo app ──(supabase-js, RLS)──▶ Supabase Postgres
    │                              ▲   ▲
    │ realtime (messages)          │   │ upsert every 30 min (pg_cron)
    │                              │   └── edge fn: sync-showtimes ◀── showtime provider (AMC NYC)
-   └─ hosted ID flow ─▶ Persona ──┘ webhook ─▶ edge fn: persona-webhook (sets verified, 18+)
+   └─ phone sign-in (Supabase Auth OTP, SMS via Twilio)
 ```
 
 * The app never calls the showtime provider directly. Showtimes are pulled into
@@ -15,17 +15,16 @@ Expo app ──(supabase-js, RLS)──▶ Supabase Postgres
   stay on the server and browsing is one query.
 * All writes that have rules (join, leave, approve, create) go through
   `security definer` Postgres functions. Clients cannot insert into `groups` or
-  `group_members` directly, so capacity, verification and block rules can't be
+  `group_members` directly, so capacity, account and block rules can't be
   skipped.
-* Verification state is written only by the service role (the Persona webhook).
-  A client cannot mark itself verified.
+* An account is a confirmed phone number plus a first name (`is_verified()`, kept under
+  its old name; set via `set_my_name()`). No password and, for now, no ID check.
 
 ## Tables
 
 | Table | What it holds | Notes |
 |---|---|---|
-| `profiles` | first name, last initial, avatar colour, AMC Stubs tier, top 4 films, `verification_status` | 1:1 with `auth.users`. Phone stays in `auth.users` and is never exposed. Name comes from the ID check. |
-| `verifications` | provider (`persona` / `stripe_identity`), provider ref, status, failure reason | Service role writes only. No birthdate stored, just the 18+ outcome. |
+| `profiles` | first name, last initial, avatar colour, AMC Stubs tier, top 4 films | 1:1 with `auth.users`. Phone stays in `auth.users` and is never exposed. Name is set at sign-up (`set_my_name`), last initial only. |
 | `theaters` | AMC NYC theatres: name, neighbourhood, address, lat/lng, ticket URL | `provider_id` unique, for upserts. |
 | `movies` | title, genre, MPAA rating, runtime, poster URL, fallback gradient colours | `provider_id` unique. |
 | `showtimes` | movie, theatre, `starts_at`, format (IMAX, Dolby…), `purchase_url`, sold out | The AMC deep link lives here. |
@@ -50,7 +49,7 @@ Expo app ──(supabase-js, RLS)──▶ Supabase Postgres
 * `group_members`: you can see approved members of groups you can see, plus your own
   row. Hosts also see pending requests. Members can update only their own `seat`.
 * `messages`: approved members only, minus people you've blocked. Sending
-  requires being verified and an approved member.
+  requires an account and being an approved member.
 * `rpc`: `create_group`, `join_group`, `respond_to_request`, `leave_group`,
   `preview_invite`, `block_user`, `send_friend_request`, `respond_to_friend_request`,
   `remove_friend`, `match_contacts`, `invite_to_group`, `set_group_visibility`,
@@ -83,7 +82,7 @@ plusone/
 │  │  ├─ group/new.tsx           Start a group (?showtimeId=)
 │  │  ├─ friends/add.tsx         Add friends from contacts
 │  │  ├─ invite/[code].tsx       Private group invite link
-│  │  └─ verify.tsx              Phone, then ID and selfie, then review (modal)
+│  │  └─ signup.tsx              Phone, code, name (modal)
 │  ├─ components/                UI kit matching the prototype
 │  ├─ data/
 │  │  ├─ backend.ts              Backend interface the screens use
@@ -91,27 +90,22 @@ plusone/
 │  │  ├─ mockBackend.ts          In-memory demo (no keys needed)
 │  │  ├─ index.ts                picks one from env
 │  │  └─ hooks.ts                React Query hooks
-│  └─ lib/                       theme, types, time (NYC), verification gate, phone, contacts
+│  └─ lib/                       theme, types, time (NYC), sign-up gate, phone, contacts
 ├─ supabase/
 │  ├─ migrations/0001_init.sql   schema, RLS, functions, realtime
 │  ├─ migrations/0002_friends.sql friends, contact matching, friends-first private groups
 │  ├─ seed.sql                   AMC NYC theatres
 │  └─ functions/
-│     ├─ persona-start/          creates an inquiry, returns hosted-flow link
-│     ├─ persona-webhook/        verifies signature, checks 18+, marks verified
 │     └─ sync-showtimes/         provider adapter → upsert movies/showtimes
 └─ docs/ARCHITECTURE.md
 ```
 
 ## Decisions worth revisiting
 
-* **Persona over Stripe Identity.** Both do document plus selfie and return a
-  birthdate. Persona's hosted flow opens in the browser, so the app keeps working
-  in Expo Go with no native SDK. Persona also has templates for phone, ID and selfie
-  if we later want it to own the phone step too. Only the two edge functions need to
-  change to swap providers.
-* **Phone step uses Supabase Auth phone OTP.** It is both sign-in and the
-  first verification step. Twilio or MessageBird is set up in Supabase Auth.
+* **Phone-number accounts, no ID check (for now).** Sign-up works like Partiful:
+  number, texted code, name. Supabase Auth phone OTP is both sign-up and sign-in;
+  Twilio or MessageBird is set up in Supabase Auth. An earlier version required an
+  ID + selfie check through Persona (see git history) if that's wanted again.
 * **Showtime data.** AMC's own API needs vendor approval. `sync-showtimes` has a
   provider interface, so we can start with a licensed aggregator and switch to
   AMC's later. Store each showtime's `purchase_url` from the provider. Opening it

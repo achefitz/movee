@@ -10,7 +10,7 @@ import { useGroups, useMovies } from '../../data/hooks';
 import { space } from '../../lib/theme';
 import { nyDayKey } from '../../lib/time';
 
-/** Home: "Who's going tonight?" with tonight's open groups, then Now playing. */
+/** Home: Now playing first, then tonight's open groups. */
 export default function MoviesScreen() {
   const tonight = useGroups({ dayKey: nyDayKey(new Date()), excludeMine: true });
   const upcoming = useGroups({});
@@ -25,12 +25,6 @@ export default function MoviesScreen() {
     }>
       <H1>Who’s going tonight?</H1>
       <Sub>AMC theaters near you · New York</Sub>
-
-      <H2>Groups forming tonight</H2>
-      {tonight.isPending ? <Loading />
-        : tonight.isError ? <ErrorView message="Couldn’t load groups." onRetry={() => tonight.refetch()} />
-        : tonight.data.length ? tonight.data.map((g) => <GroupCard key={g.id} group={g} showMovie />)
-        : <Sub>No open groups left tonight. Start one from any showtime.</Sub>}
 
       <H2>Now playing</H2>
       {movies.isPending ? <Loading />
@@ -47,6 +41,12 @@ export default function MoviesScreen() {
             })}
           </ScrollView>
         )}
+
+      <H2>Groups forming tonight</H2>
+      {tonight.isPending ? <Loading />
+        : tonight.isError ? <ErrorView message="Couldn’t load groups." onRetry={() => tonight.refetch()} />
+        : tonight.data.length ? tonight.data.map((g) => <GroupCard key={g.id} group={g} showMovie />)
+        : <Sub>No open groups left tonight. Start one from any showtime.</Sub>}
 
       <View>
         {backend.kind === 'mock' && (

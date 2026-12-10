@@ -12,7 +12,7 @@ import { useFriendPlans, useFriends, useJoinGroup, useRemoveFriend, useRespondTo
 import { color, font } from '../../lib/theme';
 import { whenLabel } from '../../lib/time';
 import { approvedMembers, displayName, type FriendPlan, type Person } from '../../lib/types';
-import { useVerifiedAction } from '../../lib/verifyGate';
+import { useSignedInAction } from '../../lib/authGate';
 
 /**
  * Your friends, each with what they're going to see. A friend's private group shows up here,
@@ -25,6 +25,8 @@ export default function FriendsScreen() {
   const remove = useRemoveFriend();
   const toast = useToast();
   const [target, setTarget] = useState<Person | null>(null);
+  const gate = useSignedInAction();
+  const addFriends = () => gate(() => router.push('/friends/add'));
 
   const all = friends.data ?? [];
   const incoming = all.filter((f) => f.state === 'incoming');
@@ -40,7 +42,7 @@ export default function FriendsScreen() {
     <Screen tabs>
       <View style={s.head}>
         <H1>Friends</H1>
-        <Button compact label="+ Add friends" onPress={() => router.push('/friends/add')} />
+        <Button compact label="+ Add friends" onPress={addFriends} />
       </View>
       <Sub>Start a private group and it shows up here next to your name. Your friends can join in one tap.</Sub>
 
@@ -75,7 +77,7 @@ export default function FriendsScreen() {
             <View style={s.empty}>
               <Text style={s.emptyTitle}>See movies with people you know</Text>
               <Sub style={{ textAlign: 'center' }}>Find friends from your contacts. When they start a private group, you’ll see it here.</Sub>
-              <Button label="Find friends from contacts" onPress={() => router.push('/friends/add')} style={{ marginTop: 12, alignSelf: 'stretch' }} />
+              <Button label="Find friends from contacts" onPress={addFriends} style={{ marginTop: 12, alignSelf: 'stretch' }} />
             </View>
           )}
           {sorted.map(({ person }) => (
@@ -131,13 +133,13 @@ export default function FriendsScreen() {
 function PlanLine({ plan }: { plan: FriendPlan }) {
   const { group: g, invitedYou } = plan;
   const join = useJoinGroup();
-  const verified = useVerifiedAction();
+  const signedIn = useSignedInAction();
   const toast = useToast();
   const going = approvedMembers(g).length;
   const full = going >= g.capacity;
   const askFirst = g.joinMode === 'approval' && !invitedYou;
 
-  const onJoin = () => verified(() => join.mutate({ id: g.id }, {
+  const onJoin = () => signedIn(() => join.mutate({ id: g.id }, {
     onSuccess: (st) => toast(st === 'approved' ? `You’re in with ${plan.friend.firstName}. Buy your ticket on AMC next.` : `Asked ${plan.friend.firstName} to join`),
     onError: (e) => toast(friendlyError(e)),
   }));

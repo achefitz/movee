@@ -4,7 +4,7 @@ import { color, font } from '../lib/theme';
 import { whenLabel } from '../lib/time';
 import { approvedMembers, displayName, type Group } from '../lib/types';
 import { AvatarStack } from './people';
-import { Bar, Verified } from './ui';
+import { Bar } from './ui';
 
 /**
  * The prototype's group card. With `showMovie` it leads with the film and showtime (home, My Groups);
@@ -33,8 +33,7 @@ export function GroupCard({ group, showMovie }: { group: Group; showMovie?: bool
       </View>
       <Bar value={n / group.capacity} />
       <View style={s.line}>
-        <Text style={s.meta}>{n} of {group.capacity} going{n >= group.capacity ? ' · Full' : ''}{status} · </Text>
-        <Verified label="All verified" />
+        <Text style={s.meta}>{n} of {group.capacity} going{n >= group.capacity ? ' · Full' : ''}{status}</Text>
       </View>
     </Pressable>
   );

@@ -27,7 +27,7 @@ export interface Backend {
   leaveGroup(id: string): Promise<void>;
   setSeat(groupId: string, seat: string | null): Promise<void>;
   previewInvite(code: string): Promise<InvitePreview | null>;
-  /** Host only. Private: your friends see it and can join. Public: anyone verified can find it. */
+  /** Host only. Private: your friends see it and can join. Public: anyone on PlusOne can find it. */
   setGroupVisibility(id: string, visibility: Visibility): Promise<void>;
   /** Members invite their friends; invited friends join without approval. */
   inviteFriends(groupId: string, userIds: string[]): Promise<void>;
@@ -55,19 +55,21 @@ export interface Backend {
   blockUser(userId: string): Promise<void>;
   reportUser(input: { userId: string; groupId?: string; reason: ReportReason; details?: string }): Promise<void>;
 
-  // You + verification
+  // You. Accounts are a phone number and a name: no password, no ID check.
   getMe(): Promise<Me | null>;
   sendPhoneCode(phone: string): Promise<void>;
   confirmPhoneCode(phone: string, code: string): Promise<void>;
-  /** Starts the ID + selfie check. Returns a hosted-flow URL to open, or null if the check runs inline (mock). */
-  startIdCheck(): Promise<{ url: string | null }>;
+  /** Last step of sign-up. Only the last initial is kept. */
+  setName(first: string, last: string): Promise<void>;
+  signOut(): Promise<void>;
 }
 
 /** Errors the server raises, mapped to copy people can act on. */
 export function friendlyError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
   const map: Record<string, string> = {
-    verification_required: 'Get verified to join or start groups.',
+    verification_required: 'Sign up with your phone number first.',
+    invalid_name: 'Enter your first name.',
     group_full: 'This group just filled up.',
     group_not_found: 'This group is no longer available.',
     showtime_started: 'This showtime has already started.',

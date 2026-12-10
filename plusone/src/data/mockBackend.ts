@@ -1,10 +1,11 @@
 // In-memory backend with the prototype's sample films and people, so the app runs with no keys.
-// It follows the same rules as the SQL functions (verified to join, capacity, one group per showtime).
+// It follows the same rules as the SQL functions (an account to join, capacity, one group per showtime).
 import type { Backend } from './backend';
 import type {
   FriendState, Group, Me, MemberStatus, Message, Movie, NewGroupInput, Person, PhoneContact, Showtime, ShowtimeDetail, Theater,
 } from '../lib/types';
-import { normalizePhone } from '../lib/phone';
+import { maskPhone, normalizePhone } from '../lib/phone';
+import { hasAccount } from '../lib/types';
 import { nyDayKey, nyWallTime, upcomingDays } from '../lib/time';
 import nowPlaying from './tmdb-now-playing.json';
 
@@ -37,7 +38,7 @@ const theaters: Theater[] = [
 ];
 
 const person = (id: string, first: string, last: string, avatarColor: string, moviesSeen: number): Person =>
-  ({ id, firstName: first, lastInitial: last, avatarColor, verified: true, moviesSeen });
+  ({ id, firstName: first, lastInitial: last, avatarColor, moviesSeen });
 const people: Record<string, Person> = Object.fromEntries([
   person('maya', 'Maya', 'R', '#7fd1ff', 14), person('dev', 'Dev', 'P', '#b9f27c', 9), person('sam', 'Sam', 'K', '#ffd36b', 22),
   person('lena', 'Lena', 'T', '#d4a5ff', 6), person('omar', 'Omar', 'F', '#ffa98a', 11), person('jo', 'Jo', 'W', '#8affd2', 3),
@@ -45,8 +46,9 @@ const people: Record<string, Person> = Object.fromEntries([
 ].map((p) => [p.id, p]));
 
 const me: Me = {
-  id: ME, firstName: 'Alex', lastInitial: 'C', avatarColor: '#ff6a4d', verified: false, moviesSeen: 0,
-  phoneVerified: false, verificationStatus: 'unverified', stubsTier: 'a_list', topMovieIds: movies.slice(0, 4).map((m) => m.id),
+  // Signed out until you sign up with a phone number and a name.
+  id: ME, firstName: '', lastInitial: null, avatarColor: '#ff6a4d', moviesSeen: 0,
+  phoneVerified: false, phoneLabel: null, stubsTier: 'a_list', topMovieIds: movies.slice(0, 4).map((m) => m.id),
 };
 people[ME] = me;
 
@@ -152,7 +154,7 @@ function toGroup(g: Row): Group {
     myStatus: myStatus(g),
   };
 }
-const requireVerified = () => { if (me.verificationStatus !== 'verified') fail('verification_required'); };
+const requireAccount = () => { if (!hasAccount(me)) fail('verification_required'); };
 const inGroupFor = (showtimeId: string) =>
   groups.some((g) => !g.cancelled && g.showtimeId === showtimeId && ['approved', 'pending'].includes(myStatus(g) ?? ''));
 
@@ -193,7 +195,7 @@ export const mockBackend: Backend = {
   },
   async createGroup(input: NewGroupInput) {
     await wait();
-    requireVerified();
+    requireAccount();
     if (inGroupFor(input.showtimeId)) fail('already_in_group_for_showtime');
     const id = `g${Date.now()}`;
     groups.push({
@@ -207,7 +209,7 @@ export const mockBackend: Backend = {
   },
   async joinGroup(id, inviteCode) {
     await wait(200);
-    requireVerified();
+    requireAccount();
     const g = groups.find((x) => x.id === id && !x.cancelled) ?? fail('group_not_found');
     if (g.visibility === 'private' && g.inviteCode !== inviteCode && !isFriend(g.hostId) && !invited(g.id)) fail('group_not_found');
     const existing = myStatus(g);
@@ -219,7 +221,7 @@ export const mockBackend: Backend = {
     const status = g.joinMode === 'open' || invited(g.id) ? 'approved' : 'pending';
     g.members = g.members.filter((m) => m.userId !== ME);
     g.members.push({ userId: ME, status, seat: null, at: Date.now() });
-    if (status === 'approved') { say(id, ME, 'Alex joined the group', 'system'); notify(id); }
+    if (status === 'approved') { say(id, ME, `${me.firstName} joined the group`, 'system'); notify(id); }
     return status;
   },
   async respondToRequest(groupId, userId, approve) {
@@ -237,7 +239,7 @@ export const mockBackend: Backend = {
     const m = g.members.find((x) => x.userId === ME && ['approved', 'pending'].includes(x.status));
     if (!m) return;
     m.status = 'left'; m.seat = null;
-    say(id, ME, 'Alex left the group', 'system');
+    say(id, ME, `${me.firstName} left the group`, 'system');
     if (g.hostId === ME) {
       const next = g.members.filter((x) => x.status === 'approved').sort((a, b) => a.at - b.at)[0];
       if (next) g.hostId = next.userId; else g.cancelled = true;
@@ -282,10 +284,12 @@ export const mockBackend: Backend = {
 
   async listFriends() {
     await wait();
+    if (!hasAccount(me)) return [];
     return [...friendships].filter(([id]) => !blocked.has(id)).map(([id, state]) => ({ person: people[id], state }));
   },
   async friendPlans() {
     await wait();
+    if (!hasAccount(me)) return [];
     const plans = [];
     for (const g of groups) {
       if (!visible(g) || !upcoming(g)) continue;
@@ -298,6 +302,7 @@ export const mockBackend: Backend = {
   },
   async matchContacts(contacts) {
     await wait(300);
+    requireAccount();
     const byPhone = new Map(Object.entries(phones).map(([id, ph]) => [ph, id]));
     return contacts.map((contact) => {
       const id = contact.phones.map(normalizePhone).map((ph) => ph && byPhone.get(ph)).find(Boolean);
@@ -308,6 +313,7 @@ export const mockBackend: Backend = {
   },
   async addFriend(userId) {
     await wait();
+    requireAccount();
     if (blocked.has(userId) || !people[userId] || userId === ME) fail('cannot_add');
     const now = friendships.get(userId);
     if (now === 'incoming') { friendships.set(userId, 'friends'); return 'friends'; }
@@ -335,7 +341,7 @@ export const mockBackend: Backend = {
   },
   async sendMessage(groupId, body) {
     await wait(60);
-    requireVerified();
+    requireAccount();
     say(groupId, ME, body.trim());
     notify(groupId);
     // A little life in the demo: the host answers the first message you send.
@@ -360,16 +366,22 @@ export const mockBackend: Backend = {
     await wait(400);
     if (phone.replace(/\D/g, '').length < 10) fail('invalid_phone');
   },
-  async confirmPhoneCode(_phone, code) {
+  async confirmPhoneCode(phone, code) {
     await wait(400);
     if (!/^\d{6}$/.test(code)) fail('invalid_code');
     me.phoneVerified = true;
+    me.phoneLabel = maskPhone(phone);
   },
-  async startIdCheck() {
-    await wait(300);
-    me.verificationStatus = 'pending';
-    // Simulates Persona's webhook arriving a moment later.
-    setTimeout(() => { me.verificationStatus = 'verified'; me.verified = true; }, 2500);
-    return { url: null };
+  async setName(first, last) {
+    await wait(200);
+    const f = first.trim().replace(/\s+/g, ' ');
+    if (!me.phoneVerified) fail('not_signed_in');
+    if (!f || f.length > 40) fail('invalid_name');
+    me.firstName = f;
+    me.lastInitial = last.trim().slice(0, 1).toUpperCase() || null;
+  },
+  async signOut() {
+    await wait(100);
+    Object.assign(me, { firstName: '', lastInitial: null, phoneVerified: false, phoneLabel: null });
   },
 };

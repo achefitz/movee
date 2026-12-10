@@ -32,7 +32,7 @@ export default function RootLayout() {
               <StatusBar style="light" />
               <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }}>
                 <Stack.Screen name="(tabs)" />
-                <Stack.Screen name="verify" options={{ presentation: 'modal', gestureEnabled: false }} />
+                <Stack.Screen name="signup" options={{ presentation: 'modal' }} />
               </Stack>
             </ToastProvider>
           </View>

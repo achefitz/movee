@@ -5,7 +5,6 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { color, font } from '../lib/theme';
-import { Check } from './icons';
 
 // ───────── Type ─────────
 
@@ -60,10 +59,6 @@ export const Bar = ({ value }: { value: number }) => (
   <View style={s.bar}><View style={[s.barFill, { width: `${Math.min(100, Math.round(value * 100))}%` }]} /></View>
 );
 
-export const Verified = ({ label = 'Verified', style }: { label?: string; style?: StyleProp<TextStyle> }) => (
-  <View style={s.ver}><Check size={12} color={color.ok} /><Text style={[s.verText, style]}>{label}</Text></View>
-);
-
 /** Pill buttons used on the Start a group form. */
 export function Seg<V extends string | number>({ options, isOn, onToggle }: {
   options: { value: V; label: string }[]; isOn: (v: V) => boolean; onToggle: (v: V) => void;
@@ -114,8 +109,6 @@ const s = StyleSheet.create({
   backText: { color: color.mute, fontFamily: font.regular, fontSize: 15 },
   bar: { height: 6, borderRadius: 9, backgroundColor: color.line, marginTop: 10, marginBottom: 6, overflow: 'hidden' },
   barFill: { height: '100%', backgroundColor: color.acc, borderRadius: 9 },
-  ver: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  verText: { color: color.ok, fontFamily: font.semibold, fontSize: 11 },
   seg: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   segBtn: {
     borderWidth: 1, borderColor: color.line, backgroundColor: color.field, borderRadius: 99, paddingHorizontal: 14,

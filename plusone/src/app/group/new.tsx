@@ -49,13 +49,13 @@ export default function NewGroupScreen() {
           isOn={(v) => v === visibility} onToggle={setVisibility} />
         <Sub style={{ marginTop: 6 }}>{visibility === 'private'
           ? 'Shows up next to your name in your friends’ Friends tab. You can make it public later.'
-          : 'Anyone verified can find it on this showtime.'}</Sub>
+          : 'Anyone on PlusOne can find it on this showtime.'}</Sub>
       </Field>
 
       <Field label="Who can join">
         <Seg<JoinMode>
           options={[
-            { value: 'open', label: visibility === 'private' ? 'Friends join right away' : 'Anyone verified' },
+            { value: 'open', label: visibility === 'private' ? 'Friends join right away' : 'Anyone can join' },
             { value: 'approval', label: 'I approve each person' },
           ]}
           isOn={(v) => v === joinMode} onToggle={setJoinMode} />

@@ -15,3 +15,19 @@ export function normalizePhone(raw: string): string | null {
 
 /** SHA-256 hex of the E.164 number: the same value the database keeps (public.phone_hash). */
 export const hashPhone = (e164: string) => digestStringAsync(CryptoDigestAlgorithm.SHA256, e164);
+
+/** "(212) •••-0147" for a US number, "+44 ••• 0147" otherwise: enough to recognise, not to read out. */
+export function maskPhone(e164: string): string {
+  const d = e164.replace(/\D/g, '');
+  if (d.length === 11 && d.startsWith('1')) return `(${d.slice(1, 4)}) •••-${d.slice(-4)}`;
+  return `+${d.slice(0, d.length - 7)} ••• ${d.slice(-4)}`;
+}
+
+/** As you type a US number: "(212) 555-0147". Anything starting with + is left alone. */
+export function formatPhoneInput(raw: string): string {
+  if (raw.trim().startsWith('+')) return raw;
+  const d = raw.replace(/\D/g, '').replace(/^1(?=\d{10})/, '').slice(0, 10);
+  if (d.length < 4) return d;
+  if (d.length < 7) return `(${d.slice(0, 3)}) ${d.slice(3)}`;
+  return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
+}

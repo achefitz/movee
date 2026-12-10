@@ -4,7 +4,7 @@ import { Screen } from '../../components/Screen';
 import { BackButton, Button, ErrorView, H1, H2, Loading, Sub } from '../../components/ui';
 import { useGroups, useMyGroups, useShowtime } from '../../data/hooks';
 import { whenLabel } from '../../lib/time';
-import { useVerifiedAction } from '../../lib/verifyGate';
+import { useSignedInAction } from '../../lib/authGate';
 
 /** All public groups going to one showtime, and the way to start another. */
 export default function ShowtimeScreen() {
@@ -12,14 +12,14 @@ export default function ShowtimeScreen() {
   const st = useShowtime(id);
   const groups = useGroups({ showtimeId: id });
   const mine = useMyGroups().data?.find((g) => g.showtime.id === id);
-  const verified = useVerifiedAction();
+  const signedIn = useSignedInAction();
 
   if (st.isPending) return <Screen><BackButton label="Showtimes" /><Loading /></Screen>;
   if (st.isError) return <Screen><BackButton label="Showtimes" /><ErrorView message="This showtime isn’t available." /></Screen>;
 
   const list = groups.data ?? [];
   const n = list.length;
-  const startGroup = () => verified(() => router.push({ pathname: '/group/new', params: { showtimeId: id } }));
+  const startGroup = () => signedIn(() => router.push({ pathname: '/group/new', params: { showtimeId: id } }));
 
   return (
     <Screen>

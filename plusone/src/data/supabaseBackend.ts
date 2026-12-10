@@ -5,7 +5,7 @@ import type { Backend } from './backend';
 import type {
   ContactMatch, Friend, FriendPlan, FriendState, Group, Me, Member, MemberStatus, Message, Movie, Person, ShowtimeDetail, Theater,
 } from '../lib/types';
-import { hashPhone, normalizePhone } from '../lib/phone';
+import { hashPhone, maskPhone, normalizePhone } from '../lib/phone';
 import { nyDayRange } from '../lib/time';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- rows are mapped into domain types right here.
@@ -36,7 +36,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
   const MOVIE = 'id, title, genre, mpaa_rating, runtime_min, poster_url, backdrop_url, is_rerelease, color_a, color_b';
   const THEATER = 'id, name, neighborhood, ticket_url';
   const SHOWTIME = `id, movie_id, theater_id, starts_at, format, purchase_url, is_sold_out, movie:movies(${MOVIE}), theater:theaters(${THEATER})`;
-  const PROFILE = 'id, first_name, last_initial, avatar_color, verification_status';
+  const PROFILE = 'id, first_name, last_initial, avatar_color';
   // invite_code isn't selectable: members get it from group_invite_code() (see getGroup).
   const GROUP = `id, host_id, visibility, join_mode, capacity, note,
     showtime:showtimes!inner(${SHOWTIME}),
@@ -53,8 +53,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     purchaseUrl: r.purchase_url, soldOut: r.is_sold_out, movie: movie(r.movie), theater: theater(r.theater),
   });
   const person = (p: any): Person => ({
-    id: p.id, firstName: p.first_name, lastInitial: p.last_initial, avatarColor: p.avatar_color,
-    verified: p.verification_status === 'verified', moviesSeen: 0,
+    id: p.id, firstName: p.first_name, lastInitial: p.last_initial, avatarColor: p.avatar_color, moviesSeen: 0,
   });
   const group = (r: any, me: string | null): Group => {
     const members: Member[] = (r.members as any[])
@@ -266,7 +265,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       return {
         ...person(p),
         phoneVerified: !!session.user.phone_confirmed_at,
-        verificationStatus: p.verification_status,
+        phoneLabel: session.user.phone ? maskPhone(session.user.phone) : null,
         stubsTier: p.amc_stubs_tier,
         topMovieIds: p.top_movie_ids,
       };
@@ -277,10 +276,12 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     async confirmPhoneCode(phone, code) {
       must(await sb.auth.verifyOtp({ phone, token: code, type: 'sms' }));
     },
-    async startIdCheck() {
-      const { data, error } = await sb.functions.invoke<{ url: string }>('persona-start');
-      if (error || !data) throw new Error(error?.message ?? 'id_check_failed');
-      return { url: data.url };
+    async setName(first, last) {
+      must(await sb.rpc('set_my_name', { p_first: first, p_last: last }));
+    },
+    async signOut() {
+      const { error } = await sb.auth.signOut();
+      if (error) throw new Error(error.message);
     },
   };
 }

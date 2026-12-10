@@ -2,7 +2,6 @@ import { type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { color, font } from '../lib/theme';
 import { displayName, type Person } from '../lib/types';
-import { Verified } from './ui';
 
 const initials = (p: Person) => (p.firstName.slice(0, 1) + (p.lastInitial ?? p.firstName.slice(1, 2))).toUpperCase();
 
@@ -22,7 +21,7 @@ export function AvatarStack({ people, max = 5 }: { people: Person[]; max?: numbe
   );
 }
 
-/** A person row: avatar, name, verified line, and something on the right (seat, button…). */
+/** A person row: avatar, name, movies seen, and something on the right (seat, button…). */
 export function PersonRow({ person, tag, right }: { person: Person; tag?: string; right?: ReactNode }) {
   return (
     <View style={s.row}>
@@ -32,9 +31,7 @@ export function PersonRow({ person, tag, right }: { person: Person; tag?: string
           <Text style={s.name} numberOfLines={1}>
             {displayName(person)}{tag ? <Text style={s.tag}> · {tag}</Text> : null}
           </Text>
-          {person.verified
-            ? <Verified label={`Verified${person.moviesSeen ? ` · ${person.moviesSeen} movies` : ''}`} />
-            : <Text style={s.tag}>Not verified</Text>}
+          {person.moviesSeen > 0 && <Text style={s.tag}>{person.moviesSeen} movies with PlusOne</Text>}
         </View>
       </View>
       {right}

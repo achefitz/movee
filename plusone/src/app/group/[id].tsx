@@ -16,7 +16,7 @@ import {
 import { color, font } from '../../lib/theme';
 import { whenLabel } from '../../lib/time';
 import { approvedMembers, displayName, type Person, type ReportReason } from '../../lib/types';
-import { useVerifiedAction } from '../../lib/verifyGate';
+import { useSignedInAction } from '../../lib/authGate';
 
 const SEAT = /^[A-Z]{1,2}\d{1,2}$/;
 const REASONS: { value: ReportReason; label: string }[] = [
@@ -43,7 +43,7 @@ export default function GroupScreen() {
   const send = useSendMessage(id);
   const block = useBlockUser();
   const report = useReportUser();
-  const verified = useVerifiedAction();
+  const signedIn = useSignedInAction();
   const friends = useFriends();
   const inviteFriends = useInviteFriends();
   const setVisibility = useSetGroupVisibility();
@@ -65,7 +65,7 @@ export default function GroupScreen() {
   const isHost = me?.id === g.hostId;
   const st = g.showtime;
 
-  const onJoin = () => verified(() => join.mutate({ id: g.id, inviteCode: g.inviteCode ?? undefined }, {
+  const onJoin = () => signedIn(() => join.mutate({ id: g.id, inviteCode: g.inviteCode ?? undefined }, {
     onSuccess: (s) => toast(s === 'approved' ? 'You’re in. Buy your ticket on AMC next.' : `Request sent to ${host ? displayName(host) : 'the host'}`),
     onError: (e) => toast(friendlyError(e)),
   }));
@@ -93,7 +93,7 @@ export default function GroupScreen() {
   const onToggleVisibility = () => {
     const next = isPrivate ? 'public' : 'private';
     setVisibility.mutate({ id: g.id, visibility: next }, {
-      onSuccess: () => toast(next === 'public' ? 'Group is public. Anyone verified can find it.' : 'Group is private. Only your friends and people you invite can see it.'),
+      onSuccess: () => toast(next === 'public' ? 'Group is public. Anyone on PlusOne can find it.' : 'Group is private. Only your friends and people you invite can see it.'),
       onError: (e) => toast(friendlyError(e)),
     });
   };
@@ -133,7 +133,7 @@ export default function GroupScreen() {
             <Text style={s.visTitle}>{isPrivate ? 'Private' : 'Public'}</Text>
             <Text style={s.visSub}>{isPrivate
               ? 'Your friends see it next to your name and can join. Others need your link.'
-              : 'Anyone verified can find it on the showtime.'}</Text>
+              : 'Anyone on PlusOne can find it on the showtime.'}</Text>
           </View>
           <Button compact variant="ghost" label={isPrivate ? 'Make public' : 'Make private'}
             loading={setVisibility.isPending} onPress={onToggleVisibility} />

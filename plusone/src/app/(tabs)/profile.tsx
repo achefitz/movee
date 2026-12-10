@@ -3,10 +3,12 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { PosterTile } from '../../components/art';
 import { Avatar } from '../../components/people';
 import { Screen } from '../../components/Screen';
-import { Button, H1, H2, Meta, Note, Sub, Verified } from '../../components/ui';
+import { useQueryClient } from '@tanstack/react-query';
+import { Button, H1, H2, Meta, Note, Sub } from '../../components/ui';
+import { backend } from '../../data';
 import { useMe, useMovies, useMyGroups } from '../../data/hooks';
 import { color, font, space } from '../../lib/theme';
-import { displayName } from '../../lib/types';
+import { displayName, hasAccount } from '../../lib/types';
 
 const TIER = { insider: 'Insider', premiere: 'Premiere', a_list: 'A-List' } as const;
 
@@ -15,19 +17,20 @@ export default function ProfileScreen() {
   const groups = useMyGroups().data ?? [];
   const movies = useMovies().data ?? [];
   const top = (me?.topMovieIds ?? []).map((id) => movies.find((m) => m.id === id)).filter((m) => !!m);
-  const status = me?.verificationStatus ?? 'unverified';
+  const signedIn = hasAccount(me);
+  const qc = useQueryClient();
+  const signOut = async () => { await backend.signOut(); qc.clear(); };
 
   return (
     <Screen tabs>
       <H1>Your profile</H1>
       <View style={s.head}>
-        {me
+        {me && signedIn
           ? <Avatar person={me} size={56} ring={color.bg} />
           : <View style={s.blank} />}
         <View>
-          <Text style={s.name}>{me ? displayName(me) : 'Guest'}</Text>
-          {status === 'verified' ? <Verified />
-            : <Meta>{status === 'pending' ? 'Verification in review' : status === 'rejected' ? 'Verification didn’t go through' : 'Not verified yet'}</Meta>}
+          <Text style={s.name}>{me && signedIn ? displayName(me) : 'Guest'}</Text>
+          <Meta>{signedIn ? me?.phoneLabel ?? '' : 'Browse freely. Sign up to join groups.'}</Meta>
         </View>
       </View>
 
@@ -37,8 +40,8 @@ export default function ProfileScreen() {
         <Stat value={me?.stubsTier ? TIER[me.stubsTier] : '—'} label="AMC Stubs" />
       </View>
 
-      {status !== 'verified' && status !== 'pending' && (
-        <Button label="Get verified" style={{ marginTop: 16 }} onPress={() => router.push('/verify')} />
+      {!signedIn && (
+        <Button label="Sign up with your phone number" style={{ marginTop: 16 }} onPress={() => router.push('/signup')} />
       )}
 
       {top.length > 0 && (
@@ -53,6 +56,7 @@ export default function ProfileScreen() {
 
       <H2>Safety</H2>
       <Sub>Groups meet only inside the theater. Last names and phone numbers stay hidden. You can block, report or leave a group at any time from the group page.</Sub>
+      {signedIn && <Button label="Sign out" variant="ghost" style={{ marginTop: 18 }} onPress={signOut} />}
       <Note>Film data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</Note>
     </Screen>
   );

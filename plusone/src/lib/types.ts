@@ -1,6 +1,5 @@
 // Domain types the screens use. Both backends map their rows into these.
 
-export type VerificationStatus = 'unverified' | 'pending' | 'verified' | 'rejected';
 export type JoinMode = 'open' | 'approval';
 export type Visibility = 'public' | 'private';
 export type MemberStatus = 'pending' | 'approved' | 'declined' | 'left' | 'removed';
@@ -47,7 +46,6 @@ export type Person = {
   firstName: string;
   lastInitial: string | null;
   avatarColor: string;
-  verified: boolean;
   moviesSeen: number;
 };
 
@@ -82,8 +80,10 @@ export type Message = {
 };
 
 export type Me = Person & {
+  /** Signed in with a confirmed phone number. */
   phoneVerified: boolean;
-  verificationStatus: VerificationStatus;
+  /** Masked, e.g. "(212) •••-0147". */
+  phoneLabel: string | null;
   stubsTier: 'insider' | 'premiere' | 'a_list' | null;
   topMovieIds: string[];
 };
@@ -112,3 +112,6 @@ export type InvitePreview = { groupId: string; showtime: ShowtimeDetail; hostNam
 export const approvedMembers = (g: Group) => g.members.filter((m) => m.status === 'approved');
 export const displayName = (p: Pick<Person, 'firstName' | 'lastInitial'>) =>
   p.lastInitial ? `${p.firstName} ${p.lastInitial}.` : p.firstName || 'Member';
+
+/** Has a PlusOne account: confirmed phone plus a first name. What joining and hosting need. */
+export const hasAccount = (me: Me | null | undefined) => !!me?.phoneVerified && !!me.firstName;
