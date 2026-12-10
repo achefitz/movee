@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Turns the TMDB snapshot (src/data/tmdb-now-playing.json) into SQL for Supabase:
+// Turns the TMDB snapshot (src/data/tmdb-now-playing.json) into SQL for the database:
 //   node scripts/fetch-tmdb.mjs     # refresh the snapshot (needs TMDB_READ_ACCESS_TOKEN)
-//   node scripts/movies-sql.mjs     # writes supabase/movies.sql
-// Then run supabase/movies.sql in the Supabase SQL editor (or psql). Films that dropped out of
+//   node scripts/movies-sql.mjs     # writes db/movies.sql
+// Then commit and push: every deploy runs `npm run db:migrate`, which loads it. Films that dropped out of
 // "now playing" are marked in_theaters = false, so hosts can't pick them; old groups keep working.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -25,5 +25,5 @@ on conflict (provider_id) do update set
   color_a = excluded.color_a, color_b = excluded.color_b, rank = excluded.rank, in_theaters = true;
 commit;
 `;
-writeFileSync(join(root, 'supabase/movies.sql'), sql);
-console.log(`Wrote ${movies.length} films to supabase/movies.sql`);
+writeFileSync(join(root, 'db/movies.sql'), sql);
+console.log(`Wrote ${movies.length} films to db/movies.sql`);

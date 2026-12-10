@@ -4,7 +4,9 @@
     "strict": true
   },
   "exclude": [
-    "supabase",
+    "db",
+    "server",
+    "dist",
     "node_modules"
   ],
   "include": [

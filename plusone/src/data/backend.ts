@@ -3,13 +3,13 @@ import type {
 } from '../lib/types';
 
 /**
- * Everything the screens need from the server. `supabaseBackend` is the real one;
+ * Everything the screens need from the server. `apiBackend` is the real one (server/ on Neon);
  * `mockBackend` runs in memory so the app can be clicked through with no keys.
  */
 export type GroupFilter = { showtimeId?: string; movieId?: string; dayKey?: string; excludeMine?: boolean };
 
 export interface Backend {
-  readonly kind: 'supabase' | 'mock';
+  readonly kind: 'api' | 'mock';
 
   // Catalog
   listMovies(): Promise<Movie[]>;
@@ -79,12 +79,12 @@ export function friendlyError(e: unknown): string {
     verification_required: 'Create an account first.',
     'User already registered': 'There’s already an account with this email. Sign in instead.',
     'Invalid login credentials': 'Wrong email or password.',
-    'Email not confirmed': 'Confirm your email first: check your inbox for the link.',
-    'Password should be': 'Use a longer password: at least 8 characters.',
     'Unable to validate email address': 'That email doesn’t look right.',
     'rate limit': 'Too many tries. Wait a minute and try again.',
-    confirm_email: 'Check your email to confirm your account, then sign in.',
     weak_password: 'Use a longer password: at least 8 characters.',
+    'Failed to fetch': 'Can’t reach PlusOne. Check your connection and try again.',
+    'Network request failed': 'Can’t reach PlusOne. Check your connection and try again.',
+    http_5: 'PlusOne is waking up. Try again in a moment.',
     invalid_name: 'Enter your first name.',
     invalid_time: 'Pick a time in the next two weeks.',
     movie_unavailable: 'This film isn’t playing anymore.',

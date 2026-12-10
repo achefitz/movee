@@ -1,11 +1,15 @@
 import type { Backend } from './backend';
+import { createApiBackend } from './apiBackend';
 import { mockBackend } from './mockBackend';
-import { createSupabaseBackend } from './supabaseBackend';
 
-const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
-
-/** Real Supabase when the env vars are set; otherwise the in-memory demo. */
-export const backend: Backend = url && key ? createSupabaseBackend(url, key) : mockBackend;
+/**
+ * The PlusOne server (server/, on Neon) when built with EXPO_PUBLIC_BACKEND=api — `npm run build:web`
+ * does that. EXPO_PUBLIC_API_URL points a phone build at the server; the web build uses its own origin.
+ * Otherwise the in-memory demo with sample people.
+ */
+const useApi = process.env.EXPO_PUBLIC_BACKEND === 'api' || !!process.env.EXPO_PUBLIC_API_URL;
+export const backend: Backend = useApi
+  ? createApiBackend((process.env.EXPO_PUBLIC_API_URL ?? '').replace(/\/$/, ''))
+  : mockBackend;
 
 export { friendlyError } from './backend';

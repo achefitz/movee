@@ -1,4 +1,4 @@
--- AMC NYC theaters. Films come from supabase/movies.sql (node scripts/movies-sql.mjs, from TMDB);
+-- AMC NYC theaters. Films come from db/movies.sql (node scripts/movies-sql.mjs, from TMDB);
 -- showtimes are entered by hosts when they start a group (0004_host_showtimes.sql).
 
 insert into public.theaters (provider_id, name, neighborhood, address, ticket_url) values
