@@ -71,17 +71,17 @@ function slot(mv: string, th: string, day: number, timeIdx: number) {
 
 type Row = {
   id: string; showtimeId: string; hostId: string; visibility: Group['visibility']; joinMode: Group['joinMode'];
-  capacity: number; tags: string[]; note: string | null; inviteCode: string | null; cancelled: boolean;
+  capacity: number; note: string | null; inviteCode: string | null; cancelled: boolean;
   members: { userId: string; status: MemberStatus; seat: string | null; at: number }[];
 };
 const mem = (ids: string[], seats: Record<string, string> = {}) =>
   ids.map((userId, i) => ({ userId, status: 'approved' as MemberStatus, seat: seats[userId] ?? null, at: i }));
 const groups: Row[] = [
-  { id: 'g1', showtimeId: slot(M(6), 't1', 0, 1), hostId: 'maya', visibility: 'public', joinMode: 'open', capacity: 6, tags: ['Quiet during film', 'Drinks after'], note: null, inviteCode: null, cancelled: false, members: mem(['maya', 'dev', 'lena'], { maya: 'G8', dev: 'G9' }) },
-  { id: 'g2', showtimeId: slot(M(0), 't2', 0, 2), hostId: 'sam', visibility: 'public', joinMode: 'open', capacity: 8, tags: ['IMAX', 'First-timers welcome'], note: null, inviteCode: null, cancelled: false, members: mem(['sam', 'omar', 'jo', 'nina', 'theo'], { sam: 'J12' }) },
-  { id: 'g3', showtimeId: slot(M(1), 't4', 1, 1), hostId: 'nina', visibility: 'public', joinMode: 'approval', capacity: 4, tags: ['Women only', 'Dinner before'], note: null, inviteCode: null, cancelled: false, members: mem(['nina']) },
-  { id: 'g4', showtimeId: slot(M(3), 't3', 0, 2), hostId: 'omar', visibility: 'public', joinMode: 'open', capacity: 5, tags: ['A-List members'], note: null, inviteCode: null, cancelled: false, members: mem(['omar', 'theo']) },
-  { id: 'g5', showtimeId: slot(M(6), 't2', 2, 0), hostId: 'jo', visibility: 'public', joinMode: 'open', capacity: 6, tags: ['Talk about it after'], note: null, inviteCode: null, cancelled: false, members: mem(['jo', 'lena']) },
+  { id: 'g1', showtimeId: slot(M(6), 't1', 0, 1), hostId: 'maya', visibility: 'public', joinMode: 'open', capacity: 6, note: null, inviteCode: null, cancelled: false, members: mem(['maya', 'dev', 'lena'], { maya: 'G8', dev: 'G9' }) },
+  { id: 'g2', showtimeId: slot(M(0), 't2', 0, 2), hostId: 'sam', visibility: 'public', joinMode: 'open', capacity: 8, note: null, inviteCode: null, cancelled: false, members: mem(['sam', 'omar', 'jo', 'nina', 'theo'], { sam: 'J12' }) },
+  { id: 'g3', showtimeId: slot(M(1), 't4', 1, 1), hostId: 'nina', visibility: 'public', joinMode: 'approval', capacity: 4, note: null, inviteCode: null, cancelled: false, members: mem(['nina']) },
+  { id: 'g4', showtimeId: slot(M(3), 't3', 0, 2), hostId: 'omar', visibility: 'public', joinMode: 'open', capacity: 5, note: null, inviteCode: null, cancelled: false, members: mem(['omar', 'theo']) },
+  { id: 'g5', showtimeId: slot(M(6), 't2', 2, 0), hostId: 'jo', visibility: 'public', joinMode: 'open', capacity: 6, note: null, inviteCode: null, cancelled: false, members: mem(['jo', 'lena']) },
 ];
 
 let msgSeq = 0;
@@ -117,7 +117,7 @@ function toGroup(g: Row): Group {
     .sort((a, b) => Number(b.userId === g.hostId) - Number(a.userId === g.hostId) || a.at - b.at);
   return {
     id: g.id, showtime: showtimeDetail(g.showtimeId), hostId: g.hostId, visibility: g.visibility, joinMode: g.joinMode,
-    capacity: g.capacity, tags: g.tags, note: g.note, inviteCode: myStatus(g) === 'approved' ? g.inviteCode : null,
+    capacity: g.capacity, note: g.note, inviteCode: myStatus(g) === 'approved' ? g.inviteCode : null,
     members: ordered.map((m) => ({ person: people[m.userId], status: m.status, seat: m.seat })),
     myStatus: myStatus(g),
   };
@@ -168,7 +168,7 @@ export const mockBackend: Backend = {
     const id = `g${Date.now()}`;
     groups.push({
       id, showtimeId: input.showtimeId, hostId: ME, visibility: input.visibility, joinMode: input.joinMode,
-      capacity: input.capacity, tags: input.tags, note: input.note.trim() || null,
+      capacity: input.capacity, note: input.note.trim() || null,
       inviteCode: input.visibility === 'private' ? Math.random().toString(16).slice(2, 14) : null,
       cancelled: false, members: [{ userId: ME, status: 'approved', seat: null, at: Date.now() }],
     });

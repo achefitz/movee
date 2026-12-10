@@ -34,7 +34,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
   const THEATER = 'id, name, neighborhood, ticket_url';
   const SHOWTIME = `id, movie_id, theater_id, starts_at, format, purchase_url, is_sold_out, movie:movies(${MOVIE}), theater:theaters(${THEATER})`;
   const PROFILE = 'id, first_name, last_initial, avatar_color, verification_status';
-  const GROUP = `id, host_id, visibility, join_mode, capacity, tags, note, invite_code,
+  const GROUP = `id, host_id, visibility, join_mode, capacity, note, invite_code,
     showtime:showtimes!inner(${SHOWTIME}),
     members:group_members(user_id, status, seat, joined_at, profile:profiles(${PROFILE}))`;
 
@@ -58,7 +58,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       .map((m) => ({ person: person(m.profile), status: m.status as MemberStatus, seat: m.seat }));
     return {
       id: r.id, showtime: showtime(r.showtime), hostId: r.host_id, visibility: r.visibility, joinMode: r.join_mode,
-      capacity: r.capacity, tags: r.tags, note: r.note, inviteCode: r.invite_code,
+      capacity: r.capacity, note: r.note, inviteCode: r.invite_code,
       members, myStatus: (r.members as any[]).find((m) => m.user_id === me)?.status ?? null,
     };
   };
@@ -128,7 +128,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     async createGroup(i) {
       return must(await sb.rpc('create_group', {
         p_showtime_id: i.showtimeId, p_capacity: i.capacity, p_join_mode: i.joinMode,
-        p_visibility: i.visibility, p_tags: i.tags, p_note: i.note,
+        p_visibility: i.visibility, p_note: i.note,
       })) as string;
     },
     async joinGroup(id, inviteCode) {

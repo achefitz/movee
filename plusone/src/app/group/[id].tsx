@@ -7,7 +7,7 @@ import { PersonRow } from '../../components/people';
 import { Screen } from '../../components/Screen';
 import { Sheet, SheetItem } from '../../components/Sheet';
 import { useToast } from '../../components/Toast';
-import { BackButton, Button, ErrorView, H1, H2, Loading, Note, Sub, Tags } from '../../components/ui';
+import { BackButton, Button, ErrorView, H1, H2, Loading, Note, Sub } from '../../components/ui';
 import { friendlyError } from '../../data';
 import {
   useBlockUser, useGroup, useJoinGroup, useLeaveGroup, useMe, useMessages, useReportUser, useRespondToRequest,
@@ -101,8 +101,7 @@ export default function GroupScreen() {
     <Screen keyboard scrollRef={scroll}>
       <BackButton />
       <H1>{st.movie.title}</H1>
-      <Sub>{st.theater.name} · {whenLabel(st.startsAt)}</Sub>
-      <Tags tags={[...(g.visibility === 'private' ? ['Private'] : []), ...g.tags]} style={{ marginTop: 12, marginBottom: 12 }} />
+      <Sub style={{ marginBottom: 14 }}>{st.theater.name} · {whenLabel(st.startsAt)}{g.visibility === 'private' ? ' · Private group' : ''}</Sub>
 
       {action}
 

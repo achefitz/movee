@@ -24,7 +24,6 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'Movies', tabBarIcon: icon('movies') }} />
-      <Tabs.Screen name="theaters" options={{ title: 'Theaters', tabBarIcon: icon('theaters') }} />
       <Tabs.Screen name="groups" options={{
         title: 'My Groups', tabBarIcon: icon('groups'),
         tabBarBadge: mine || undefined,

@@ -56,10 +56,6 @@ export function BackButton({ label = 'Back', onPress }: { label?: string; onPres
 
 // ───────── Small pieces ─────────
 
-export const Tag = ({ label }: { label: string }) => <Text style={s.tag}>{label}</Text>;
-export const Tags = ({ tags, style }: { tags: string[]; style?: StyleProp<ViewStyle> }) =>
-  tags.length ? <View style={[s.tags, style]}>{tags.map((t) => <Tag key={t} label={t} />)}</View> : null;
-
 export const Bar = ({ value }: { value: number }) => (
   <View style={s.bar}><View style={[s.barFill, { width: `${Math.min(100, Math.round(value * 100))}%` }]} /></View>
 );
@@ -116,11 +112,6 @@ const s = StyleSheet.create({
   btnText: { color: color.accInk, fontFamily: font.bold, fontSize: 16 },
   back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   backText: { color: color.mute, fontFamily: font.regular, fontSize: 15 },
-  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
-  tag: {
-    fontFamily: font.regular, fontSize: 12, color: color.tagInk, backgroundColor: color.tag,
-    paddingVertical: 3, paddingHorizontal: 9, borderRadius: 99, overflow: 'hidden',
-  },
   bar: { height: 6, borderRadius: 9, backgroundColor: color.line, marginTop: 10, marginBottom: 6, overflow: 'hidden' },
   barFill: { height: '100%', backgroundColor: color.acc, borderRadius: 9 },
   ver: { flexDirection: 'row', alignItems: 'center', gap: 3 },

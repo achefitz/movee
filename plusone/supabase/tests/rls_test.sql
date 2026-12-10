@@ -9,11 +9,11 @@ select id as s1 from showtimes where starts_at > now() + interval '1 day' order 
 select id as s2 from showtimes where starts_at > now() + interval '1 day' order by provider_id offset 1 limit 1 \gset
 set role authenticated;
 set request.jwt.claim.sub = 'cccccccc-0000-0000-0000-000000000000';
-select t('unverified C creates group (expect verification_required)', format($$select create_group(%L,2,'open','public','{}','hi')::text$$, :'s1'));
+select t('unverified C creates group (expect verification_required)', format($$select create_group(%L,2,'open','public','hi')::text$$, :'s1'));
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000000';
-select create_group(:'s1', 2, 'open', 'public', '{Drinks after}', 'Meet at concessions') as g1 \gset
-select create_group(:'s2', 4, 'approval', 'private', '{}', '') as g2 \gset
-select t('A creates 2nd group same showtime (expect already_in_group)', format($$select create_group(%L,2,'open','public','{}','')::text$$, :'s1'));
+select create_group(:'s1', 2, 'open', 'public', 'Meet at concessions') as g1 \gset
+select create_group(:'s2', 4, 'approval', 'private', '') as g2 \gset
+select t('A creates 2nd group same showtime (expect already_in_group)', format($$select create_group(%L,2,'open','public','')::text$$, :'s1'));
 select t('A updates own verification (expect denied)', $$update profiles set verification_status='verified' where id=auth.uid() returning 1$$);
 select t('A direct insert into group_members (expect denied)', format($$insert into group_members values (%L, auth.uid(), 'approved') returning 1$$, :'g2'));
 select invite_code as code from groups where id = :'g2' \gset

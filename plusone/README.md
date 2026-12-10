@@ -35,10 +35,10 @@ To use Supabase, copy `.env.example` to `.env` and fill in the project URL and a
 | `movie/[id]` | Movie detail: day picker, AMC theaters, showtime chips with group counts |
 | `showtime/[id]` | Groups for one showtime, start a group |
 | `group/[id]` | Group page: join or request, buy on AMC, seats, realtime chat, approve requests, block, report, leave |
-| `group/new` | Start a group: size, public or private, open or approval, vibe tags, note |
+| `group/new` | Start a group: size, public or private, open or approval, note |
 | `verify` | Phone OTP, then ID and selfie (Persona), then review (modal) |
 | `(tabs)/profile` | Profile, verification state, AMC Stubs tier, top 4 films, safety |
-| `(tabs)/groups`, `(tabs)/theaters`, `(tabs)/friends` | My Groups, tonight by theater, Friends placeholder |
+| `(tabs)/groups`, `(tabs)/friends` | My Groups, Friends placeholder |
 | `invite/[code]` | Private group invite link |
 
 ## Supabase setup

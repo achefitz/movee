@@ -60,7 +60,6 @@ export type Group = {
   visibility: Visibility;
   joinMode: JoinMode;
   capacity: number;
-  tags: string[];
   note: string | null;
   inviteCode: string | null;
   /** Approved members first, host first among them. Pending requests are visible to the host only. */
@@ -91,21 +90,10 @@ export type NewGroupInput = {
   capacity: number;
   joinMode: JoinMode;
   visibility: Visibility;
-  tags: string[];
   note: string;
 };
 
 export type InvitePreview = { groupId: string; showtime: ShowtimeDetail; hostName: string; memberCount: number; capacity: number };
-
-export const VIBE_TAGS = [
-  'Quiet during film',
-  'Drinks after',
-  'Dinner before',
-  'Talk about it after',
-  'First-timers welcome',
-  'A-List members',
-  'Women only',
-] as const;
 
 export const approvedMembers = (g: Group) => g.members.filter((m) => m.status === 'approved');
 export const displayName = (p: Pick<Person, 'firstName' | 'lastInitial'>) =>

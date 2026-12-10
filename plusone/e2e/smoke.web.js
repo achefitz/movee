@@ -67,7 +67,6 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await p.getByRole('button', { name: 'Start a group for this showtime' }).click();
   await p.getByText('Group size').filter({ visible: true }).first().waitFor();
   await p.getByRole('button', { name: 'Up to 4' }).click();
-  await p.getByRole('button', { name: 'Talk about it after' }).click();
   await shot('14-create');
   await p.getByLabel('Note for the group').fill('Meet at concessions 15 min early');
   await p.getByRole('button', { name: 'Post public group' }).click();

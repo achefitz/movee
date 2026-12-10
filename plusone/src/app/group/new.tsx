@@ -8,11 +8,9 @@ import { friendlyError } from '../../data';
 import { useCreateGroup, useShowtime } from '../../data/hooks';
 import { color, font } from '../../lib/theme';
 import { whenLabel } from '../../lib/time';
-import { VIBE_TAGS, type JoinMode, type Visibility } from '../../lib/types';
+import type { JoinMode, Visibility } from '../../lib/types';
 
-const MAX_TAGS = 5;
-
-/** Start a group for one showtime: size, who can join, public or private, vibe, note. */
+/** Start a group for one showtime: size, who can join, public or private, note. */
 export default function NewGroupScreen() {
   const { showtimeId } = useLocalSearchParams<{ showtimeId: string }>();
   const st = useShowtime(showtimeId);
@@ -22,16 +20,12 @@ export default function NewGroupScreen() {
   const [capacity, setCapacity] = useState(6);
   const [joinMode, setJoinMode] = useState<JoinMode>('open');
   const [visibility, setVisibility] = useState<Visibility>('public');
-  const [tags, setTags] = useState<string[]>(['Drinks after']);
   const [note, setNote] = useState('');
 
   if (st.isPending) return <Screen><BackButton /><Loading /></Screen>;
   if (st.isError) return <Screen><BackButton /><ErrorView message="This showtime isn’t available." /></Screen>;
 
-  const toggleTag = (t: string) => setTags((cur) =>
-    cur.includes(t) ? cur.filter((x) => x !== t) : cur.length >= MAX_TAGS ? cur : [...cur, t]);
-
-  const submit = () => create.mutate({ showtimeId, capacity, joinMode, visibility, tags, note }, {
+  const submit = () => create.mutate({ showtimeId, capacity, joinMode, visibility, note }, {
     onSuccess: (id) => {
       router.replace(`/group/${id}`);
       toast(visibility === 'private' ? 'Group created. Share the invite link.' : 'Your group is live');
@@ -59,10 +53,6 @@ export default function NewGroupScreen() {
         <Seg<JoinMode>
           options={[{ value: 'open', label: 'Anyone verified' }, { value: 'approval', label: 'I approve each person' }]}
           isOn={(v) => v === joinMode} onToggle={setJoinMode} />
-      </Field>
-
-      <Field label={`Vibe · up to ${MAX_TAGS}`}>
-        <Seg options={VIBE_TAGS.map((t) => ({ value: t, label: t }))} isOn={(v) => tags.includes(v)} onToggle={toggleTag} />
       </Field>
 
       <Field label="Note for the group (optional)">

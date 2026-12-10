@@ -11,7 +11,6 @@ export const Check = ({ size = 12, color = C.ok }: P) => (
 
 const TAB_PATHS = {
   movies: <Path d="M4 5h16v14H4zM8 5v14M16 5v14M4 9h4M4 15h4M16 9h4M16 15h4" />,
-  theaters: <Path d="M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6" />,
   groups: (
     <>
       <Circle cx={9} cy={8} r={3} />

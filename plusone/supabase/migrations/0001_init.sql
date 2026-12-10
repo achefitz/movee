@@ -91,7 +91,6 @@ create table public.groups (
   visibility public.group_visibility not null default 'public',
   join_mode public.join_mode not null default 'open',
   capacity smallint not null check (capacity between 2 and 8),
-  tags text[] not null default '{}' check (cardinality(tags) <= 5),
   note text check (char_length(note) <= 280),
   invite_code text unique,
   cancelled_at timestamptz,
@@ -211,7 +210,7 @@ create policy "groups read" on public.groups for select to authenticated using (
 create policy "groups host update" on public.groups for update to authenticated
   using (host_id = auth.uid()) with check (host_id = auth.uid());
 revoke update on public.groups from authenticated;
-grant update (note, tags, join_mode) on public.groups to authenticated;
+grant update (note, join_mode) on public.groups to authenticated;
 
 -- Members: approved members of visible groups, your own row, and pending requests if you host.
 create policy "members read" on public.group_members for select to authenticated using (
@@ -246,7 +245,6 @@ create function public.create_group(
   p_capacity int,
   p_join_mode public.join_mode,
   p_visibility public.group_visibility,
-  p_tags text[],
   p_note text
 ) returns uuid
 language plpgsql security definer set search_path = '' as $$
@@ -263,9 +261,9 @@ begin
       and g.showtime_id = p_showtime_id and g.cancelled_at is null
   ) then raise exception 'already_in_group_for_showtime'; end if;
 
-  insert into public.groups (showtime_id, host_id, visibility, join_mode, capacity, tags, note, invite_code)
+  insert into public.groups (showtime_id, host_id, visibility, join_mode, capacity, note, invite_code)
   values (
-    p_showtime_id, auth.uid(), p_visibility, p_join_mode, p_capacity, coalesce(p_tags, '{}'),
+    p_showtime_id, auth.uid(), p_visibility, p_join_mode, p_capacity,
     nullif(trim(p_note), ''),
     case when p_visibility = 'private' then encode(extensions.gen_random_bytes(6), 'hex') end
   ) returning id into v_id;

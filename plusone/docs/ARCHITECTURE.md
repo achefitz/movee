@@ -29,7 +29,7 @@ Expo app ──(supabase-js, RLS)──▶ Supabase Postgres
 | `theaters` | AMC NYC theatres: name, neighbourhood, address, lat/lng, ticket URL | `provider_id` unique, for upserts. |
 | `movies` | title, genre, MPAA rating, runtime, poster URL, fallback gradient colours | `provider_id` unique. |
 | `showtimes` | movie, theatre, `starts_at`, format (IMAX, Dolby…), `purchase_url`, sold out | The AMC deep link lives here. |
-| `groups` | showtime, host, `visibility` public/private, `join_mode` open/approval, capacity 2–8, vibe tags, note, `invite_code` (private only), `cancelled_at` | |
+| `groups` | showtime, host, `visibility` public/private, `join_mode` open/approval, capacity 2–8, note, `invite_code` (private only), `cancelled_at` | |
 | `group_members` | group, user, `status` pending/approved/declined/left/removed, `seat` | Host is a member too. A seat is checked against a pattern like `G10`. |
 | `messages` | group, user, kind text/system, body, time | Realtime enabled. |
 | `blocks` | blocker, blocked | Hides messages and stops the two people from being in a group together. |
@@ -55,9 +55,8 @@ plusone/
 ├─ src/
 │  ├─ app/                       Expo Router: every file is a screen
 │  │  ├─ _layout.tsx             fonts, providers, root stack
-│  │  ├─ (tabs)/_layout.tsx      Movies · Theaters · My Groups · Friends · Profile
+│  │  ├─ (tabs)/_layout.tsx      Movies · My Groups · Friends · Profile
 │  │  ├─ (tabs)/index.tsx        Movies (home)
-│  │  ├─ (tabs)/theaters.tsx
 │  │  ├─ (tabs)/groups.tsx
 │  │  ├─ (tabs)/friends.tsx
 │  │  ├─ (tabs)/profile.tsx
