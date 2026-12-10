@@ -69,6 +69,23 @@ yet, because sending reset emails needs a mail provider (Resend, Brevo… have f
 password in the Supabase dashboard (Authentication → Users). There's no ID check; the Persona ID + selfie flow
 can be brought back from git history (`supabase/functions/persona-*`).
 
+## Hosting on Render (free)
+
+A **Static Site**, separate from Movee's blueprint (that one deploys `main`; PlusOne lives on its own branch).
+In Render: **New → Static Site**, pick this repo, then:
+
+| Setting | Value |
+|---|---|
+| Branch | `claude/plusone-app-1796856123` |
+| Root Directory | `plusone` |
+| Build Command | `npm ci && npm run build:web` |
+| Publish Directory | `dist` |
+| Environment | `NODE_VERSION` = `22`, `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` |
+| Redirects/Rewrites | Source `/*`, Destination `/index.html`, Action **Rewrite** (so `/add/…`, `/group/…` links open) |
+
+The Supabase values are baked in at build time: after changing them, use **Manual Deploy → Clear build cache &
+deploy**. Each push to the branch redeploys. The anon key is meant to be public; RLS and the functions guard the data.
+
 ## Checks
 
 ```bash
