@@ -5,19 +5,27 @@ import type {
   Group, Me, MemberStatus, Message, Movie, NewGroupInput, Person, Showtime, ShowtimeDetail, Theater,
 } from '../lib/types';
 import { nyDayKey, nyWallTime, upcomingDays } from '../lib/time';
+import nowPlaying from './tmdb-now-playing.json';
 
 const ME = 'me';
 const wait = (ms = 120) => new Promise((r) => setTimeout(r, ms));
 const fail = (code: string) => { throw new Error(code); };
 
-const movies: Movie[] = [
-  { id: 'm1', title: 'Harbor Lights', genre: 'Drama', rating: 'R', runtimeMin: 124, posterUrl: null, colorA: '#1f3b73', colorB: '#f08a5d' },
-  { id: 'm2', title: 'Orbit Nine', genre: 'Sci-fi', rating: 'PG-13', runtimeMin: 141, posterUrl: null, colorA: '#0d0d2b', colorB: '#5b6cff' },
-  { id: 'm3', title: 'The Quiet Field', genre: 'Indie', rating: 'R', runtimeMin: 98, posterUrl: null, colorA: '#2f4a2b', colorB: '#d8c36a' },
-  { id: 'm4', title: 'Night Shift', genre: 'Thriller', rating: 'R', runtimeMin: 112, posterUrl: null, colorA: '#3a0f1e', colorB: '#ff4f6d' },
-  { id: 'm5', title: 'Paper Moons', genre: 'Animation', rating: 'PG', runtimeMin: 95, posterUrl: null, colorA: '#2b1a4a', colorB: '#ffb3c7' },
-  { id: 'm6', title: 'Last Call at Lulu’s', genre: 'Comedy', rating: 'R', runtimeMin: 104, posterUrl: null, colorA: '#43260e', colorB: '#ffcf5c' },
+// Placeholder films, used only if the TMDB snapshot is empty.
+const SAMPLE_MOVIES: Movie[] = [
+  { id: 'm1', title: 'Harbor Lights', genre: 'Drama', rating: 'R', runtimeMin: 124, posterUrl: null, colorA: '#1f3b73', colorB: '#f08a5d', backdropUrl: null },
+  { id: 'm2', title: 'Orbit Nine', genre: 'Sci-fi', rating: 'PG-13', runtimeMin: 141, posterUrl: null, colorA: '#0d0d2b', colorB: '#5b6cff', backdropUrl: null },
+  { id: 'm3', title: 'The Quiet Field', genre: 'Indie', rating: 'R', runtimeMin: 98, posterUrl: null, colorA: '#2f4a2b', colorB: '#d8c36a', backdropUrl: null },
+  { id: 'm4', title: 'Night Shift', genre: 'Thriller', rating: 'R', runtimeMin: 112, posterUrl: null, colorA: '#3a0f1e', colorB: '#ff4f6d', backdropUrl: null },
+  { id: 'm5', title: 'Paper Moons', genre: 'Animation', rating: 'PG', runtimeMin: 95, posterUrl: null, colorA: '#2b1a4a', colorB: '#ffb3c7', backdropUrl: null },
+  { id: 'm6', title: 'Last Call at Lulu’s', genre: 'Comedy', rating: 'R', runtimeMin: 104, posterUrl: null, colorA: '#43260e', colorB: '#ffcf5c', backdropUrl: null },
 ];
+
+/** Films really in US theaters now (TMDB snapshot, see scripts/fetch-tmdb.mjs); showtimes below are still sample data. */
+export const usingTmdb = nowPlaying.movies.length > 0;
+const movies: Movie[] = usingTmdb ? (nowPlaying.movies as Movie[]) : SAMPLE_MOVIES;
+/** The i-th film, so the seeded groups work with whichever list is loaded. */
+const M = (i: number) => movies[i % movies.length].id;
 
 const amc = (slug: string) => `https://www.amctheatres.com/movie-theatres/new-york-city/${slug}`;
 const theaters: Theater[] = [
@@ -37,7 +45,7 @@ const people: Record<string, Person> = Object.fromEntries([
 
 const me: Me = {
   id: ME, firstName: 'Alex', lastInitial: 'C', avatarColor: '#ff6a4d', verified: false, moviesSeen: 0,
-  phoneVerified: false, verificationStatus: 'unverified', stubsTier: 'a_list', topMovieIds: ['m1', 'm2', 'm3', 'm4'],
+  phoneVerified: false, verificationStatus: 'unverified', stubsTier: 'a_list', topMovieIds: movies.slice(0, 4).map((m) => m.id),
 };
 people[ME] = me;
 
@@ -49,7 +57,7 @@ for (const [di, key] of dayKeys.entries()) for (const mv of movies) for (const t
   showtimes.push({
     id: `${mv.id}-${th.id}-${di}-${h}${m}`, movieId: mv.id, theaterId: th.id,
     startsAt: nyWallTime(key, h, m).toISOString(),
-    format: mv.id === 'm2' && th.id === 't2' ? 'IMAX' : 'Standard',
+    format: mv.id === M(0) && th.id === 't2' ? 'IMAX' : 'Standard',
     purchaseUrl: th.ticketUrl, soldOut: false,
   });
 }
@@ -69,11 +77,11 @@ type Row = {
 const mem = (ids: string[], seats: Record<string, string> = {}) =>
   ids.map((userId, i) => ({ userId, status: 'approved' as MemberStatus, seat: seats[userId] ?? null, at: i }));
 const groups: Row[] = [
-  { id: 'g1', showtimeId: slot('m3', 't1', 0, 1), hostId: 'maya', visibility: 'public', joinMode: 'open', capacity: 6, tags: ['Quiet during film', 'Drinks after'], note: null, inviteCode: null, cancelled: false, members: mem(['maya', 'dev', 'lena'], { maya: 'G8', dev: 'G9' }) },
-  { id: 'g2', showtimeId: slot('m2', 't2', 0, 2), hostId: 'sam', visibility: 'public', joinMode: 'open', capacity: 8, tags: ['IMAX', 'First-timers welcome'], note: null, inviteCode: null, cancelled: false, members: mem(['sam', 'omar', 'jo', 'nina', 'theo'], { sam: 'J12' }) },
-  { id: 'g3', showtimeId: slot('m1', 't4', 1, 1), hostId: 'nina', visibility: 'public', joinMode: 'approval', capacity: 4, tags: ['Women only', 'Dinner before'], note: null, inviteCode: null, cancelled: false, members: mem(['nina']) },
-  { id: 'g4', showtimeId: slot('m4', 't3', 0, 2), hostId: 'omar', visibility: 'public', joinMode: 'open', capacity: 5, tags: ['A-List members'], note: null, inviteCode: null, cancelled: false, members: mem(['omar', 'theo']) },
-  { id: 'g5', showtimeId: slot('m3', 't2', 2, 0), hostId: 'jo', visibility: 'public', joinMode: 'open', capacity: 6, tags: ['Talk about it after'], note: null, inviteCode: null, cancelled: false, members: mem(['jo', 'lena']) },
+  { id: 'g1', showtimeId: slot(M(6), 't1', 0, 1), hostId: 'maya', visibility: 'public', joinMode: 'open', capacity: 6, tags: ['Quiet during film', 'Drinks after'], note: null, inviteCode: null, cancelled: false, members: mem(['maya', 'dev', 'lena'], { maya: 'G8', dev: 'G9' }) },
+  { id: 'g2', showtimeId: slot(M(0), 't2', 0, 2), hostId: 'sam', visibility: 'public', joinMode: 'open', capacity: 8, tags: ['IMAX', 'First-timers welcome'], note: null, inviteCode: null, cancelled: false, members: mem(['sam', 'omar', 'jo', 'nina', 'theo'], { sam: 'J12' }) },
+  { id: 'g3', showtimeId: slot(M(1), 't4', 1, 1), hostId: 'nina', visibility: 'public', joinMode: 'approval', capacity: 4, tags: ['Women only', 'Dinner before'], note: null, inviteCode: null, cancelled: false, members: mem(['nina']) },
+  { id: 'g4', showtimeId: slot(M(3), 't3', 0, 2), hostId: 'omar', visibility: 'public', joinMode: 'open', capacity: 5, tags: ['A-List members'], note: null, inviteCode: null, cancelled: false, members: mem(['omar', 'theo']) },
+  { id: 'g5', showtimeId: slot(M(6), 't2', 2, 0), hostId: 'jo', visibility: 'public', joinMode: 'open', capacity: 6, tags: ['Talk about it after'], note: null, inviteCode: null, cancelled: false, members: mem(['jo', 'lena']) },
 ];
 
 let msgSeq = 0;

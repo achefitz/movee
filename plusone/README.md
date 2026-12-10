@@ -17,6 +17,14 @@ With no env vars set, the app runs on an **in-memory demo backend** with the pro
 people, so every screen works without keys. Any phone number and any 6-digit code pass verification, and
 the ID check finishes by itself after a couple of seconds.
 
+The demo's films are **real**: `src/data/tmdb-now-playing.json` is a snapshot of what's in US theaters, from
+TMDB (titles, posters, backdrops, runtimes, US ratings; older films flagged "Back in theaters"). Showtimes and
+people are still sample data, because TMDB has no showtimes. To refresh the snapshot:
+
+```bash
+TMDB_READ_ACCESS_TOKEN=... node scripts/fetch-tmdb.mjs
+```
+
 To use Supabase, copy `.env.example` to `.env` and fill in the project URL and anon key.
 
 ## Screens

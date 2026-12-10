@@ -30,7 +30,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
   };
   const uid = async () => (await sb.auth.getSession()).data.session?.user.id ?? null;
 
-  const MOVIE = 'id, title, genre, mpaa_rating, runtime_min, poster_url, color_a, color_b';
+  const MOVIE = 'id, title, genre, mpaa_rating, runtime_min, poster_url, backdrop_url, is_rerelease, color_a, color_b';
   const THEATER = 'id, name, neighborhood, ticket_url';
   const SHOWTIME = `id, movie_id, theater_id, starts_at, format, purchase_url, is_sold_out, movie:movies(${MOVIE}), theater:theaters(${THEATER})`;
   const PROFILE = 'id, first_name, last_initial, avatar_color, verification_status';
@@ -40,7 +40,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
 
   const movie = (r: any): Movie => ({
     id: r.id, title: r.title, genre: r.genre, rating: r.mpaa_rating, runtimeMin: r.runtime_min,
-    posterUrl: r.poster_url, colorA: r.color_a, colorB: r.color_b,
+    posterUrl: r.poster_url, backdropUrl: r.backdrop_url, rerelease: r.is_rerelease, colorA: r.color_a, colorB: r.color_b,
   });
   const theater = (r: any): Theater => ({ id: r.id, name: r.name, neighborhood: r.neighborhood, ticketUrl: r.ticket_url });
   const showtime = (r: any): ShowtimeDetail => ({

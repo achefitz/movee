@@ -1,0 +1,150 @@
+{
+  "source": "TMDB now_playing, region US",
+  "fetchedAt": "2026-12-10T13:07:27.151Z",
+  "movies": [
+    {
+      "id": "tmdb-969681",
+      "title": "Spider-Man: Brand New Day",
+      "genre": "Sci-fi",
+      "rating": "PG-13",
+      "runtimeMin": 145,
+      "posterUrl": "https://image.tmdb.org/t/p/w342/bjiS5ipwxb9JFy3XRRN4OAilSeX.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w780/r08LxMJCbf1SiJIWeyH9aJmdqwC.jpg",
+      "colorA": "#0d0d2b",
+      "colorB": "#5b6cff",
+      "rerelease": false
+    },
+    {
+      "id": "tmdb-1300968",
+      "title": "The Hunger Games: Sunrise on the Reaping",
+      "genre": "Sci-fi",
+      "rating": "PG-13",
+      "runtimeMin": 159,
+      "posterUrl": "https://image.tmdb.org/t/p/w342/5ffVOGY3x3Sn3jovzvycJeizpks.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w780/aqFZcr2dxSZ2UwWSo1WC6C0rwDf.jpg",
+      "colorA": "#0d0d2b",
+      "colorB": "#5b6cff",
+      "rerelease": false
+    },
+    {
+      "id": "tmdb-1402181",
+      "title": "Scene",
+      "genre": "Comedy",
+      "rating": "NR",
+      "runtimeMin": 149,
+      "posterUrl": "https://image.tmdb.org/t/p/w342/kfc4w3OX8QsFm8f9MPUdmGheNl3.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w780/uCWVDfnITA1vemQ3WlPAafg4F5n.jpg",
+      "colorA": "#43260e",
+      "colorB": "#ffcf5c",
+      "rerelease": false
+    },
+    {
+      "id": "tmdb-1437511",
+      "title": "How to Rob a Bank",
+      "genre": "Action",
+      "rating": "R",
+      "runtimeMin": 126,
+      "posterUrl": "https://image.tmdb.org/t/p/w342/ifYDZkr2qkHFz87TNVvlxajOxl5.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w780/u8pxIGImNTfTFscsBuAxru7HMSF.jpg",
+      "colorA": "#3a0f1e",
+      "colorB": "#ff4f6d",
+      "rerelease": false
+    },
+    {
+      "id": "tmdb-1379537",
+      "title": "The Gallerist",
+      "genre": "Comedy",
+      "rating": "R",
+      "runtimeMin": 89,
+      "posterUrl": "https://image.tmdb.org/t/p/w342/i6UlG5u8BTsbsSnjFvcoqy68gDH.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w780/rUxGujreICpOSF00TxqVbTNoSEA.jpg",
+      "colorA": "#43260e",
+      "colorB": "#ffcf5c",
+      "rerelease": false
+    },
+    {
+      "id": "tmdb-693134",
+      "title": "Dune: Part Two",
+      "genre": "Sci-fi",
+      "rating": "PG-13",
+      "runtimeMin": 167,
+      "posterUrl": "https://image.tmdb.org/t/p/w342/6izwz7rsy95ARzTR3poZ8H6c5pp.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w780/eZ239CUp1d6OryZEBPnO2n87gMG.jpg",
+      "colorA": "#0d0d2b",
+      "colorB": "#5b6cff",
+      "rerelease": true
+    },
+    {
+      "id": "tmdb-687163",
+      "title": "Project Hail Mary",
+      "genre": "Sci-fi",
+      "rating": "PG-13",
+      "runtimeMin": 157,
+      "posterUrl": "https://image.tmdb.org/t/p/w342/iOb2fjXLbpJgyQXe46n1WtGCnaa.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w780/8Tfys3mDZVp4tNoH2ktm06a0Tau.jpg",
+      "colorA": "#0d0d2b",
+      "colorB": "#5b6cff",
+      "rerelease": false
+    },
+    {
+      "id": "tmdb-438631",
+      "title": "Dune",
+      "genre": "Sci-fi",
+      "rating": "PG-13",
+      "runtimeMin": 155,
+      "posterUrl": "https://image.tmdb.org/t/p/w342/v1tRXZ4JtD2Iv6fjkPvT4GiwslV.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w780/xS0g3s4blsiPmtpjjb7chFjI1ip.jpg",
+      "colorA": "#0d0d2b",
+      "colorB": "#5b6cff",
+      "rerelease": true
+    },
+    {
+      "id": "tmdb-1538497",
+      "title": "Hexed",
+      "genre": "Animation",
+      "rating": "PG",
+      "runtimeMin": 103,
+      "posterUrl": "https://image.tmdb.org/t/p/w342/yykeYKbDBM9eUMJUucaaDo2mi1p.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w780/wdjW11Tp4w9EfDBxbjyBJvDVHDA.jpg",
+      "colorA": "#2b1a4a",
+      "colorB": "#ffb3c7",
+      "rerelease": false
+    },
+    {
+      "id": "tmdb-1562642",
+      "title": "Ghost Soldier",
+      "genre": "Action",
+      "rating": "PG-13",
+      "runtimeMin": 90,
+      "posterUrl": "https://image.tmdb.org/t/p/w342/8Y4oJ5iUs3hgPcDB3SIEmsNYjZk.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w780/oG2xaOERbYKs9RtEtOBkkDqqChb.jpg",
+      "colorA": "#3a0f1e",
+      "colorB": "#ff4f6d",
+      "rerelease": false
+    },
+    {
+      "id": "tmdb-1595124",
+      "title": "Steps",
+      "genre": "Animation",
+      "rating": "PG",
+      "runtimeMin": 107,
+      "posterUrl": "https://image.tmdb.org/t/p/w342/jtfCcWZ3ZyKdgi0u7JVOxEOSSJP.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w780/g1bEboMx1a8JCg1jXeDCh24RtgW.jpg",
+      "colorA": "#2b1a4a",
+      "colorB": "#ffb3c7",
+      "rerelease": false
+    },
+    {
+      "id": "tmdb-656908",
+      "title": "Ramayana: Rise of a Legend",
+      "genre": "Action",
+      "rating": "PG-13",
+      "runtimeMin": 193,
+      "posterUrl": "https://image.tmdb.org/t/p/w342/vBQ7wks68OhJKlb3RnXSl2yXBXK.jpg",
+      "backdropUrl": "https://image.tmdb.org/t/p/w780/prbMZ3DPf8taS6JYQd6igPnm2mA.jpg",
+      "colorA": "#3a0f1e",
+      "colorB": "#ff4f6d",
+      "rerelease": false
+    }
+  ]
+}

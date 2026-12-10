@@ -62,6 +62,8 @@ create table public.movies (
   mpaa_rating text,
   runtime_min int,
   poster_url text,
+  backdrop_url text,
+  is_rerelease boolean not null default false,
   color_a text not null default '#24232c',
   color_b text not null default '#ff6a4d',
   release_date date

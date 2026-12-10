@@ -25,6 +25,22 @@ export function Gradient({ from, to, glow = true }: { from: string; to: string; 
   );
 }
 
+/** Fades a backdrop into the page so the title on top stays readable. */
+function Scrim() {
+  const id = useId().replace(/:/g, '');
+  return (
+    <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100">
+      <Defs>
+        <LinearGradient id={`s${id}`} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0.2" stopColor={color.bg} stopOpacity={0} />
+          <Stop offset="1" stopColor={color.bg} stopOpacity={0.95} />
+        </LinearGradient>
+      </Defs>
+      <Rect width="100" height="100" fill={`url(#s${id})`} />
+    </Svg>
+  );
+}
+
 /** Poster image if the provider gave one, otherwise the title on the film's gradient. */
 export function PosterArt({ movie, style, titleSize = 15 }: { movie: Movie; style?: StyleProp<ViewStyle>; titleSize?: number }) {
   return (
@@ -59,6 +75,12 @@ export function Hero({ movie, children }: { movie: Movie; children?: ReactNode }
   return (
     <View style={s.hero}>
       <Gradient from={movie.colorA} to={movie.colorB} glow={false} />
+      {movie.backdropUrl && (
+        <>
+          <Image source={{ uri: movie.backdropUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />
+          <Scrim />
+        </>
+      )}
       <Text style={s.heroTitle} accessibilityRole="header">{movie.title}</Text>
       {children}
     </View>
@@ -74,6 +96,6 @@ const s = StyleSheet.create({
   },
   pt: { color: color.ink, fontFamily: font.semibold, fontSize: 13, marginTop: 6 },
   pm: { color: color.mute, fontFamily: font.regular, fontSize: 12 },
-  hero: { height: 190, marginHorizontal: -16, padding: 16, justifyContent: 'flex-end', overflow: 'hidden' },
+  hero: { height: 210, marginHorizontal: -16, padding: 16, justifyContent: 'flex-end', overflow: 'hidden' },
   heroTitle: { color: color.ink, fontFamily: font.heavy, fontSize: 30, lineHeight: 32, letterSpacing: -0.6 },
 });

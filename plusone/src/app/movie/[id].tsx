@@ -33,7 +33,7 @@ export default function MovieScreen() {
     <Screen>
       <BackButton />
       <Hero movie={movie}>
-        <Text style={s.heroMeta}>{[movie.genre, movie.rating, runtime(movie.runtimeMin)].filter(Boolean).join(' · ')}</Text>
+        <Text style={s.heroMeta}>{[movie.rerelease && 'Back in theaters', movie.genre, movie.rating, runtime(movie.runtimeMin)].filter(Boolean).join(' · ')}</Text>
       </Hero>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.page, marginTop: 14, marginBottom: 4 }}

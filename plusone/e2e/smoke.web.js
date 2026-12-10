@@ -2,17 +2,22 @@ const { chromium } = require('playwright');
 const S = process.argv[2] || __dirname; // screenshots go to <S>/shots
 require('fs').mkdirSync(S + '/shots', { recursive: true });
 (async () => {
-  const b = await chromium.launch();
+  const proxy = process.env.HTTPS_PROXY || process.env.https_proxy;
+  // Posters come from image.tmdb.org; behind a proxy, Chromium needs to be told about it.
+  const b = await chromium.launch(proxy ? { proxy: { server: proxy, bypass: 'localhost,127.0.0.1' } } : {});
   const p = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
   const errs = [];
   p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   p.on('pageerror', (e) => errs.push('PAGEERROR ' + e.message));
-  const shot = async (n) => { await p.waitForTimeout(500); await p.screenshot({ path: `${S}/shots/${n}.png` }); console.log('shot', n); };
+  const shot = async (n) => { await p.waitForLoadState('networkidle').catch(() => {}); await p.waitForTimeout(500); await p.screenshot({ path: `${S}/shots/${n}.png` }); console.log('shot', n); };
   const tap = async (sel) => { await p.getByText(sel, { exact: false }).filter({ visible: true }).first().click(); };
   await p.goto(`${process.env.BASE_URL || 'http://localhost:8099'}/`);
   await p.getByText('Who’s going tonight?').filter({ visible: true }).first().waitFor();
   await shot('1-home');
-  await p.getByRole('button', { name: 'The Quiet Field', exact: true }).first().click();
+  // Open the film of the first group forming tonight (titles change weekly with TMDB data).
+  const card = await p.getByRole('button', { name: / going$/ }).first().getAttribute('aria-label');
+  const title = card.split(',')[0];
+  await p.getByRole('button', { name: title, exact: true }).first().click();
   await p.getByText('Upper West Side', { exact: false }).filter({ visible: true }).first().waitFor();
   await shot('2-movie');
   // first hot chip on movie page

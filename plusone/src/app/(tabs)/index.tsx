@@ -5,6 +5,7 @@ import { GroupCard } from '../../components/GroupCard';
 import { Screen } from '../../components/Screen';
 import { ErrorView, H1, H2, Loading, Note, Sub } from '../../components/ui';
 import { backend } from '../../data';
+import { usingTmdb } from '../../data/mockBackend';
 import { useGroups, useMovies } from '../../data/hooks';
 import { space } from '../../lib/theme';
 import { nyDayKey } from '../../lib/time';
@@ -48,7 +49,12 @@ export default function MoviesScreen() {
         )}
 
       <View>
-        {backend.kind === 'mock' && <Note>Demo data: sample films and people. Theaters are real AMC NYC locations.</Note>}
+        {backend.kind === 'mock' && (
+          <Note>{usingTmdb
+            ? 'Films now playing in US theaters, from TMDB. Showtimes and people are sample data. Theaters are real AMC NYC locations.'
+            : 'Demo data: sample films and people. Theaters are real AMC NYC locations.'}</Note>
+        )}
+        <Note style={{ marginTop: 6 }}>Film data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</Note>
       </View>
     </Screen>
   );

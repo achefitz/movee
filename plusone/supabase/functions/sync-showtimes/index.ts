@@ -6,7 +6,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 export type ProviderMovie = {
-  providerId: string; title: string; genre?: string; rating?: string; runtimeMin?: number; posterUrl?: string; releaseDate?: string;
+  providerId: string; title: string; genre?: string; rating?: string; runtimeMin?: number; posterUrl?: string; backdropUrl?: string; rerelease?: boolean; releaseDate?: string;
 };
 export type ProviderShowtime = {
   providerId: string; movieProviderId: string; theaterProviderId: string;
@@ -41,7 +41,8 @@ Deno.serve(async (req) => {
   const { data: movieRows, error: mErr } = await admin.from('movies').upsert(
     movies.map((m) => ({
       provider_id: m.providerId, title: m.title, genre: m.genre, mpaa_rating: m.rating,
-      runtime_min: m.runtimeMin, poster_url: m.posterUrl, release_date: m.releaseDate,
+      runtime_min: m.runtimeMin, poster_url: m.posterUrl, backdrop_url: m.backdropUrl,
+      is_rerelease: m.rerelease ?? false, release_date: m.releaseDate,
     })),
     { onConflict: 'provider_id' },
   ).select('id, provider_id');

@@ -13,6 +13,9 @@ export type Movie = {
   rating: string | null;
   runtimeMin: number | null;
   posterUrl: string | null;
+  backdropUrl: string | null;
+  /** Older film back in theaters (shown as "Back in theaters"). */
+  rerelease?: boolean;
   colorA: string;
   colorB: string;
 };

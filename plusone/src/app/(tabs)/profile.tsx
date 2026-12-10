@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { PosterTile } from '../../components/art';
 import { Avatar } from '../../components/people';
 import { Screen } from '../../components/Screen';
-import { Button, H1, H2, Meta, Sub, Verified } from '../../components/ui';
+import { Button, H1, H2, Meta, Note, Sub, Verified } from '../../components/ui';
 import { useMe, useMovies, useMyGroups } from '../../data/hooks';
 import { color, font, space } from '../../lib/theme';
 import { displayName } from '../../lib/types';
@@ -53,6 +53,7 @@ export default function ProfileScreen() {
 
       <H2>Safety</H2>
       <Sub>Groups meet only inside the theater. Last names and phone numbers stay hidden. You can block, report or leave a group at any time from the group page.</Sub>
+      <Note>Film data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</Note>
     </Screen>
   );
 }
