@@ -2,8 +2,9 @@
 // It follows the same rules as the SQL functions (verified to join, capacity, one group per showtime).
 import type { Backend } from './backend';
 import type {
-  Group, Me, MemberStatus, Message, Movie, NewGroupInput, Person, Showtime, ShowtimeDetail, Theater,
+  FriendState, Group, Me, MemberStatus, Message, Movie, NewGroupInput, Person, PhoneContact, Showtime, ShowtimeDetail, Theater,
 } from '../lib/types';
+import { normalizePhone } from '../lib/phone';
 import { nyDayKey, nyWallTime, upcomingDays } from '../lib/time';
 import nowPlaying from './tmdb-now-playing.json';
 
@@ -49,6 +50,25 @@ const me: Me = {
 };
 people[ME] = me;
 
+// Friends: Maya and Dev are friends, Sam has asked to be one. Phone numbers are for contact matching.
+const phones: Record<string, string> = {
+  maya: '+12125550101', dev: '+12125550102', sam: '+12125550103', lena: '+12125550104', theo: '+19175550105',
+};
+const friendships = new Map<string, FriendState>([['maya', 'friends'], ['dev', 'friends'], ['sam', 'incoming']]);
+const isFriend = (id: string) => friendships.get(id) === 'friends';
+
+/** What the web demo shows as "your contacts" (a browser can't read a phone's address book). */
+export const SAMPLE_CONTACTS: PhoneContact[] = [
+  { id: 'c1', name: 'Maya Rodriguez', phones: ['(212) 555-0101'] },
+  { id: 'c2', name: 'Dev Patel', phones: ['212-555-0102'] },
+  { id: 'c3', name: 'Sam Kim', phones: ['+1 212 555 0103'] },
+  { id: 'c4', name: 'Lena Torres', phones: ['2125550104'] },
+  { id: 'c5', name: 'Theo Martin', phones: ['(917) 555-0105'] },
+  { id: 'c6', name: 'Jordan Lee', phones: ['(646) 555-0188'] },
+  { id: 'c7', name: 'Priya Shah', phones: ['(718) 555-0142'] },
+  { id: 'c8', name: 'Mom', phones: ['(201) 555-0110'] },
+];
+
 // Showtimes: 4:30pm, 7:15pm, 9:45pm New York time, five days, every film everywhere.
 const TIMES: [number, number][] = [[16, 30], [19, 15], [21, 45]];
 const dayKeys = upcomingDays(5).map((d) => d.key);
@@ -82,7 +102,12 @@ const groups: Row[] = [
   { id: 'g3', showtimeId: slot(M(1), 't4', 1, 1), hostId: 'nina', visibility: 'public', joinMode: 'approval', capacity: 4, note: null, inviteCode: null, cancelled: false, members: mem(['nina']) },
   { id: 'g4', showtimeId: slot(M(3), 't3', 0, 2), hostId: 'omar', visibility: 'public', joinMode: 'open', capacity: 5, note: null, inviteCode: null, cancelled: false, members: mem(['omar', 'theo']) },
   { id: 'g5', showtimeId: slot(M(6), 't2', 2, 0), hostId: 'jo', visibility: 'public', joinMode: 'open', capacity: 6, note: null, inviteCode: null, cancelled: false, members: mem(['jo', 'lena']) },
+  // Friends' private groups: Dev's is open to his friends; Maya invited you to hers.
+  { id: 'g6', showtimeId: slot(M(2), 't1', 1, 1), hostId: 'dev', visibility: 'private', joinMode: 'open', capacity: 4, note: null, inviteCode: 'd3v5fr1ends', cancelled: false, members: mem(['dev', 'theo']) },
+  { id: 'g7', showtimeId: slot(M(4), 't3', 2, 2), hostId: 'maya', visibility: 'private', joinMode: 'approval', capacity: 4, note: null, inviteCode: 'mayam0v1e5', cancelled: false, members: mem(['maya']) },
 ];
+const invites = new Set<string>(['g7:me']);
+const invited = (gid: string, uid = ME) => invites.has(`${gid}:${uid}`);
 
 let msgSeq = 0;
 const messages: Message[] = [];
@@ -96,6 +121,8 @@ say('g1', 'maya', 'Meeting by concessions at 7:00!');
 say('g1', 'dev', 'I grabbed G9 next to Maya');
 say('g2', 'sam', 'IMAX row J if you can');
 say('g4', 'omar', 'Anyone want to grab a drink after?');
+say('g6', 'dev', 'Friends only, come through');
+say('g7', 'maya', 'Who’s in? 🍿');
 
 const blocked = new Set<string>();
 const listeners = new Map<string, Set<() => void>>();
@@ -107,7 +134,8 @@ const showtimeDetail = (id: string): ShowtimeDetail => {
 };
 const myStatus = (g: Row) => g.members.find((m) => m.userId === ME)?.status ?? null;
 const approvedCount = (g: Row) => g.members.filter((m) => m.status === 'approved').length;
-const visible = (g: Row) => !g.cancelled && (g.visibility === 'public' || ['approved', 'pending'].includes(myStatus(g) ?? ''));
+const visible = (g: Row) => !g.cancelled && (
+  g.visibility === 'public' || ['approved', 'pending'].includes(myStatus(g) ?? '') || isFriend(g.hostId) || invited(g.id));
 const upcoming = (g: Row) => new Date(showtimeDetail(g.showtimeId).startsAt) > new Date();
 
 function toGroup(g: Row): Group {
@@ -118,6 +146,8 @@ function toGroup(g: Row): Group {
   return {
     id: g.id, showtime: showtimeDetail(g.showtimeId), hostId: g.hostId, visibility: g.visibility, joinMode: g.joinMode,
     capacity: g.capacity, note: g.note, inviteCode: myStatus(g) === 'approved' ? g.inviteCode : null,
+    invitedIds: myStatus(g) === 'approved'
+      ? [...invites].filter((k) => k.startsWith(`${g.id}:`)).map((k) => k.slice(g.id.length + 1)) : [],
     members: ordered.map((m) => ({ person: people[m.userId], status: m.status, seat: m.seat })),
     myStatus: myStatus(g),
   };
@@ -143,7 +173,7 @@ export const mockBackend: Backend = {
   async listGroups({ showtimeId, dayKey, excludeMine }) {
     await wait();
     return groups
-      .filter((g) => visible(g) && upcoming(g))
+      .filter((g) => g.visibility === 'public' && visible(g) && upcoming(g))
       .filter((g) => !showtimeId || g.showtimeId === showtimeId)
       .filter((g) => !dayKey || nyDayKey(showtimeDetail(g.showtimeId).startsAt) === dayKey)
       .filter((g) => !excludeMine || !myStatus(g))
@@ -169,7 +199,7 @@ export const mockBackend: Backend = {
     groups.push({
       id, showtimeId: input.showtimeId, hostId: ME, visibility: input.visibility, joinMode: input.joinMode,
       capacity: input.capacity, note: input.note.trim() || null,
-      inviteCode: input.visibility === 'private' ? Math.random().toString(16).slice(2, 14) : null,
+      inviteCode: Math.random().toString(16).slice(2, 14),
       cancelled: false, members: [{ userId: ME, status: 'approved', seat: null, at: Date.now() }],
     });
     if (input.note.trim()) say(id, ME, input.note.trim());
@@ -179,14 +209,14 @@ export const mockBackend: Backend = {
     await wait(200);
     requireVerified();
     const g = groups.find((x) => x.id === id && !x.cancelled) ?? fail('group_not_found');
-    if (g.visibility === 'private' && g.inviteCode !== inviteCode) fail('group_not_found');
+    if (g.visibility === 'private' && g.inviteCode !== inviteCode && !isFriend(g.hostId) && !invited(g.id)) fail('group_not_found');
     const existing = myStatus(g);
     if (existing === 'approved' || existing === 'pending') return existing;
     if (existing === 'declined' || existing === 'removed') fail('cannot_join');
     if (g.members.some((m) => m.status === 'approved' && blocked.has(m.userId))) fail('cannot_join');
     if (inGroupFor(g.showtimeId)) fail('already_in_group_for_showtime');
     if (approvedCount(g) >= g.capacity) fail('group_full');
-    const status = g.joinMode === 'open' ? 'approved' : 'pending';
+    const status = g.joinMode === 'open' || invited(g.id) ? 'approved' : 'pending';
     g.members = g.members.filter((m) => m.userId !== ME);
     g.members.push({ userId: ME, status, seat: null, at: Date.now() });
     if (status === 'approved') { say(id, ME, 'Alex joined the group', 'system'); notify(id); }
@@ -226,6 +256,76 @@ export const mockBackend: Backend = {
     if (!g) return null;
     return { groupId: g.id, showtime: showtimeDetail(g.showtimeId), hostName: display(people[g.hostId]), memberCount: approvedCount(g), capacity: g.capacity };
   },
+  async setGroupVisibility(id, visibility) {
+    await wait();
+    const g = groups.find((x) => x.id === id && !x.cancelled);
+    if (!g || g.hostId !== ME) fail('not_host');
+    g!.visibility = visibility;
+  },
+  async inviteFriends(groupId, userIds) {
+    await wait();
+    const g = groups.find((x) => x.id === groupId)!;
+    if (myStatus(g) !== 'approved') fail('not_member');
+    for (const uid of userIds.filter(isFriend)) {
+      if (invited(groupId, uid) || g.members.some((m) => m.userId === uid && m.status === 'approved')) continue;
+      invites.add(`${groupId}:${uid}`);
+      // Demo: the friend says yes a moment later.
+      setTimeout(() => {
+        if (g.cancelled || approvedCount(g) >= g.capacity || g.members.some((m) => m.userId === uid && m.status === 'approved')) return;
+        g.members = g.members.filter((m) => m.userId !== uid);
+        g.members.push({ userId: uid, status: 'approved', seat: null, at: Date.now() });
+        say(groupId, uid, `${people[uid].firstName} joined the group`, 'system');
+        notify(groupId);
+      }, 2500);
+    }
+  },
+
+  async listFriends() {
+    await wait();
+    return [...friendships].filter(([id]) => !blocked.has(id)).map(([id, state]) => ({ person: people[id], state }));
+  },
+  async friendPlans() {
+    await wait();
+    const plans = [];
+    for (const g of groups) {
+      if (!visible(g) || !upcoming(g)) continue;
+      const going = g.members.filter((m) => m.status === 'approved').map((m) => m.userId);
+      // Shown next to the host if they're your friend, otherwise next to the first friend going.
+      const friend = [g.hostId, ...going].find((id) => going.includes(id) && isFriend(id) && !blocked.has(id));
+      if (friend) plans.push({ friend: people[friend], group: toGroup(g), invitedYou: invited(g.id) });
+    }
+    return plans.sort((a, b) => a.group.showtime.startsAt.localeCompare(b.group.showtime.startsAt));
+  },
+  async matchContacts(contacts) {
+    await wait(300);
+    const byPhone = new Map(Object.entries(phones).map(([id, ph]) => [ph, id]));
+    return contacts.map((contact) => {
+      const id = contact.phones.map(normalizePhone).map((ph) => ph && byPhone.get(ph)).find(Boolean);
+      return id && !blocked.has(id)
+        ? { contact, person: people[id], state: friendships.get(id) ?? null }
+        : { contact, person: null, state: null };
+    });
+  },
+  async addFriend(userId) {
+    await wait();
+    if (blocked.has(userId) || !people[userId] || userId === ME) fail('cannot_add');
+    const now = friendships.get(userId);
+    if (now === 'incoming') { friendships.set(userId, 'friends'); return 'friends'; }
+    if (now) return now;
+    friendships.set(userId, 'outgoing');
+    // Demo: they accept a moment later.
+    setTimeout(() => { if (friendships.get(userId) === 'outgoing') friendships.set(userId, 'friends'); }, 3000);
+    return 'outgoing';
+  },
+  async respondToFriend(userId, accept) {
+    await wait();
+    if (friendships.get(userId) !== 'incoming') fail('no_pending_request');
+    if (accept) friendships.set(userId, 'friends'); else friendships.delete(userId);
+  },
+  async removeFriend(userId) {
+    await wait();
+    if (friendships.get(userId) !== 'incoming') friendships.delete(userId);
+  },
 
   async listMessages(groupId) {
     await wait(60);
@@ -252,7 +352,7 @@ export const mockBackend: Backend = {
     return () => set.delete(onChange);
   },
 
-  async blockUser(userId) { await wait(); blocked.add(userId); },
+  async blockUser(userId) { await wait(); blocked.add(userId); friendships.delete(userId); },
   async reportUser() { await wait(); },
 
   async getMe() { await wait(60); return { ...me }; },

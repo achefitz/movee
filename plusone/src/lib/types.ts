@@ -61,7 +61,10 @@ export type Group = {
   joinMode: JoinMode;
   capacity: number;
   note: string | null;
+  /** Only members get the invite link. */
   inviteCode: string | null;
+  /** Friends a member has invited (shown to members, so nobody gets invited twice). */
+  invitedIds: string[];
   /** Approved members first, host first among them. Pending requests are visible to the host only. */
   members: Member[];
   /** The signed-in user's status in this group, if any. */
@@ -92,6 +95,17 @@ export type NewGroupInput = {
   visibility: Visibility;
   note: string;
 };
+
+/** Where you stand with someone: friends, or a request one of you sent. */
+export type FriendState = 'friends' | 'outgoing' | 'incoming';
+export type Friend = { person: Person; state: FriendState };
+
+/** A friend's upcoming group you can see: theirs if it's private, or a public one they're in. */
+export type FriendPlan = { friend: Person; group: Group; invitedYou: boolean };
+
+/** A phone contact, and the PlusOne account its number belongs to, if any. */
+export type PhoneContact = { id: string; name: string; phones: string[] };
+export type ContactMatch = { contact: PhoneContact; person: Person | null; state: FriendState | null };
 
 export type InvitePreview = { groupId: string; showtime: ShowtimeDetail; hostName: string; memberCount: number; capacity: number };
 

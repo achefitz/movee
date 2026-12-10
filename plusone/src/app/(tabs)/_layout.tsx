@@ -2,7 +2,7 @@ import { Tabs } from 'expo-router/tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ColorValue } from 'react-native';
 import { TabIcon, type TabIconName } from '../../components/icons';
-import { useMyGroups } from '../../data/hooks';
+import { useFriendPlans, useFriends, useMyGroups } from '../../data/hooks';
 import { color, font } from '../../lib/theme';
 
 const icon = (name: TabIconName) => ({ color: c }: { color: ColorValue }) => <TabIcon name={name} color={String(c)} />;
@@ -10,6 +10,9 @@ const icon = (name: TabIconName) => ({ color: c }: { color: ColorValue }) => <Ta
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const mine = useMyGroups().data?.length ?? 0;
+  // Friend requests plus invites you haven't answered.
+  const friendNews = (useFriends().data?.filter((f) => f.state === 'incoming').length ?? 0)
+    + (useFriendPlans().data?.filter((p) => p.invitedYou && !p.group.myStatus).length ?? 0);
   return (
     <Tabs
       screenOptions={{
@@ -29,7 +32,11 @@ export default function TabsLayout() {
         tabBarBadge: mine || undefined,
         tabBarBadgeStyle: { backgroundColor: color.acc, color: color.accInk, fontFamily: font.bold, fontSize: 10 },
       }} />
-      <Tabs.Screen name="friends" options={{ title: 'Friends', tabBarIcon: icon('friends') }} />
+      <Tabs.Screen name="friends" options={{
+        title: 'Friends', tabBarIcon: icon('friends'),
+        tabBarBadge: friendNews || undefined,
+        tabBarBadgeStyle: { backgroundColor: color.acc, color: color.accInk, fontFamily: font.bold, fontSize: 10 },
+      }} />
       <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: icon('profile') }} />
     </Tabs>
   );

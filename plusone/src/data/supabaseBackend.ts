@@ -2,7 +2,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import { AppState, Platform } from 'react-native';
 import type { Backend } from './backend';
-import type { Group, Me, Member, MemberStatus, Message, Movie, Person, ShowtimeDetail, Theater } from '../lib/types';
+import type {
+  ContactMatch, Friend, FriendPlan, FriendState, Group, Me, Member, MemberStatus, Message, Movie, Person, ShowtimeDetail, Theater,
+} from '../lib/types';
+import { hashPhone, normalizePhone } from '../lib/phone';
 import { nyDayRange } from '../lib/time';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- rows are mapped into domain types right here.
@@ -34,9 +37,11 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
   const THEATER = 'id, name, neighborhood, ticket_url';
   const SHOWTIME = `id, movie_id, theater_id, starts_at, format, purchase_url, is_sold_out, movie:movies(${MOVIE}), theater:theaters(${THEATER})`;
   const PROFILE = 'id, first_name, last_initial, avatar_color, verification_status';
-  const GROUP = `id, host_id, visibility, join_mode, capacity, note, invite_code,
+  // invite_code isn't selectable: members get it from group_invite_code() (see getGroup).
+  const GROUP = `id, host_id, visibility, join_mode, capacity, note,
     showtime:showtimes!inner(${SHOWTIME}),
-    members:group_members(user_id, status, seat, joined_at, profile:profiles(${PROFILE}))`;
+    members:group_members(user_id, status, seat, joined_at, profile:profiles(${PROFILE})),
+    invites:group_invites(user_id)`;
 
   const movie = (r: any): Movie => ({
     id: r.id, title: r.title, genre: r.genre, rating: r.mpaa_rating, runtimeMin: r.runtime_min,
@@ -58,7 +63,8 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       .map((m) => ({ person: person(m.profile), status: m.status as MemberStatus, seat: m.seat }));
     return {
       id: r.id, showtime: showtime(r.showtime), hostId: r.host_id, visibility: r.visibility, joinMode: r.join_mode,
-      capacity: r.capacity, note: r.note, inviteCode: r.invite_code,
+      capacity: r.capacity, note: r.note, inviteCode: null,
+      invitedIds: ((r.invites ?? []) as any[]).map((i) => i.user_id).filter((id) => id !== me),
       members, myStatus: (r.members as any[]).find((m) => m.user_id === me)?.status ?? null,
     };
   };
@@ -123,7 +129,9 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     async getGroup(id) {
       const r = must(await sb.from('groups').select(GROUP).eq('id', id).maybeSingle());
       if (!r) throw new Error('group_not_found');
-      return group(r, await uid());
+      const g = group(r, await uid());
+      if (g.myStatus === 'approved') g.inviteCode = must(await sb.rpc('group_invite_code', { p_group_id: id })) as string | null;
+      return g;
     },
     async createGroup(i) {
       return must(await sb.rpc('create_group', {
@@ -152,6 +160,74 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
         groupId: r.group_id, hostName: r.host_first_name, memberCount: r.member_count, capacity: r.capacity,
         showtime: await this.getShowtime(r.showtime_id),
       };
+    },
+    async setGroupVisibility(id, visibility) {
+      must(await sb.rpc('set_group_visibility', { p_group_id: id, p_visibility: visibility }));
+    },
+    async inviteFriends(groupId, userIds) {
+      must(await sb.rpc('invite_to_group', { p_group_id: groupId, p_user_ids: userIds }));
+    },
+
+    async listFriends(): Promise<Friend[]> {
+      const me = await uid();
+      if (!me) return [];
+      const rows = must(await sb.from('friendships').select(`requester_id, status,
+        requester:profiles!friendships_requester_id_fkey(${PROFILE}), addressee:profiles!friendships_addressee_id_fkey(${PROFILE})`));
+      return rows.map((r: any) => {
+        const mine = r.requester_id === me;
+        const state: FriendState = r.status === 'accepted' ? 'friends' : mine ? 'outgoing' : 'incoming';
+        return { person: person(mine ? r.addressee : r.requester), state };
+      });
+    },
+    async friendPlans(): Promise<FriendPlan[]> {
+      const me = await uid();
+      if (!me) return [];
+      const friendIds = new Set((await this.listFriends()).filter((f) => f.state === 'friends').map((f) => f.person.id));
+      if (!friendIds.size) return [];
+      const [going, inv] = await Promise.all([
+        sb.from('group_members').select('group_id').in('user_id', [...friendIds]).eq('status', 'approved'),
+        sb.from('group_invites').select('group_id').eq('user_id', me),
+      ]);
+      const invitedTo = new Set(must(inv).map((r: any) => r.group_id as string));
+      const ids = [...new Set([...must(going).map((r: any) => r.group_id as string), ...invitedTo])];
+      if (!ids.length) return [];
+      const rows = must(await sb.from('groups').select(GROUP).in('id', ids).is('cancelled_at', null)
+        .gt('showtime.starts_at', new Date().toISOString()));
+      const plans: FriendPlan[] = [];
+      for (const r of rows) {
+        const g = group(r, me);
+        const approved = g.members.filter((m) => m.status === 'approved').map((m) => m.person);
+        // Next to the host if they're your friend, otherwise the first friend going.
+        const friend = approved.find((p) => p.id === g.hostId && friendIds.has(p.id)) ?? approved.find((p) => friendIds.has(p.id));
+        if (friend) plans.push({ friend, group: g, invitedYou: invitedTo.has(g.id) });
+      }
+      return plans.sort((a, b) => byStart(a.group, b.group));
+    },
+    async matchContacts(contacts): Promise<ContactMatch[]> {
+      // Hash every number on the device; only hashes are sent, and only matches come back.
+      const hashesByContact = await Promise.all(contacts.map(async (c) => {
+        const nums = [...new Set(c.phones.map(normalizePhone).filter((n): n is string => !!n))];
+        return Promise.all(nums.map(hashPhone));
+      }));
+      const all = [...new Set(hashesByContact.flat())];
+      const found = new Map<string, any>();
+      for (let i = 0; i < all.length; i += 2000) {
+        const rows = must(await sb.rpc('match_contacts', { p_hashes: all.slice(i, i + 2000) })) as any[];
+        for (const r of rows) found.set(r.hash, r);
+      }
+      return contacts.map((contact, i) => {
+        const r = hashesByContact[i].map((h) => found.get(h)).find(Boolean);
+        return r ? { contact, person: person(r), state: r.friend_state } : { contact, person: null, state: null };
+      });
+    },
+    async addFriend(userId) {
+      return must(await sb.rpc('send_friend_request', { p_user_id: userId })) as FriendState;
+    },
+    async respondToFriend(userId, accept) {
+      must(await sb.rpc('respond_to_friend_request', { p_user_id: userId, p_accept: accept }));
+    },
+    async removeFriend(userId) {
+      must(await sb.rpc('remove_friend', { p_user_id: userId }));
     },
 
     async listMessages(groupId) {

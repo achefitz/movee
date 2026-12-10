@@ -27,7 +27,13 @@
     "plugins": [
       "expo-router",
       "expo-web-browser",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "PlusOne checks which of your contacts are on PlusOne so you can add them as friends. Your contacts aren't stored."
+        }
+      ]
     ],
     "scheme": "plusone",
     "backgroundColor": "#0b0b0f",

@@ -19,7 +19,7 @@ export default function NewGroupScreen() {
 
   const [capacity, setCapacity] = useState(6);
   const [joinMode, setJoinMode] = useState<JoinMode>('open');
-  const [visibility, setVisibility] = useState<Visibility>('public');
+  const [visibility, setVisibility] = useState<Visibility>('private');
   const [note, setNote] = useState('');
 
   if (st.isPending) return <Screen><BackButton /><Loading /></Screen>;
@@ -28,7 +28,7 @@ export default function NewGroupScreen() {
   const submit = () => create.mutate({ showtimeId, capacity, joinMode, visibility, note }, {
     onSuccess: (id) => {
       router.replace(`/group/${id}`);
-      toast(visibility === 'private' ? 'Group created. Share the invite link.' : 'Your group is live');
+      toast(visibility === 'private' ? 'Your friends can see it now' : 'Your group is live');
     },
     onError: (e) => toast(friendlyError(e)),
   });
@@ -45,13 +45,19 @@ export default function NewGroupScreen() {
 
       <Field label="Who can find it">
         <Seg<Visibility>
-          options={[{ value: 'public', label: 'Public' }, { value: 'private', label: 'Private · invite link' }]}
+          options={[{ value: 'private', label: 'Private · friends' }, { value: 'public', label: 'Public · anyone' }]}
           isOn={(v) => v === visibility} onToggle={setVisibility} />
+        <Sub style={{ marginTop: 6 }}>{visibility === 'private'
+          ? 'Shows up next to your name in your friends’ Friends tab. You can make it public later.'
+          : 'Anyone verified can find it on this showtime.'}</Sub>
       </Field>
 
       <Field label="Who can join">
         <Seg<JoinMode>
-          options={[{ value: 'open', label: 'Anyone verified' }, { value: 'approval', label: 'I approve each person' }]}
+          options={[
+            { value: 'open', label: visibility === 'private' ? 'Friends join right away' : 'Anyone verified' },
+            { value: 'approval', label: 'I approve each person' },
+          ]}
           isOn={(v) => v === joinMode} onToggle={setJoinMode} />
       </Field>
 
@@ -60,7 +66,7 @@ export default function NewGroupScreen() {
           maxLength={280} style={s.input} accessibilityLabel="Note for the group" />
       </Field>
 
-      <Button label={visibility === 'public' ? 'Post public group' : 'Create private group'} loading={create.isPending} onPress={submit} />
+      <Button label={visibility === 'public' ? 'Post public group' : 'Start private group'} loading={create.isPending} onPress={submit} />
       <Note>Groups always meet inside the theater.</Note>
     </Screen>
   );

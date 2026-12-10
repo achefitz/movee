@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { backend } from './index';
-import type { NewGroupInput, ReportReason } from '../lib/types';
+import type { NewGroupInput, PhoneContact, ReportReason, Visibility } from '../lib/types';
 
 export const qk = {
   movies: ['movies'] as const,
@@ -13,6 +13,9 @@ export const qk = {
   group: (id: string) => ['group', id] as const,
   messages: (id: string) => ['messages', id] as const,
   me: ['me'] as const,
+  friends: ['friends'] as const,
+  // Under 'groups' so every group change (join, leave, invite) refreshes it too.
+  friendPlans: ['groups', 'friends'] as const,
 };
 
 export const useMovies = () => useQuery({ queryKey: qk.movies, queryFn: () => backend.listMovies(), staleTime: 10 * 60_000 });
@@ -24,6 +27,8 @@ export const useGroups = (f: { showtimeId?: string; dayKey?: string; excludeMine
   useQuery({ queryKey: qk.groups(f), queryFn: () => backend.listGroups(f) });
 export const useMyGroups = () => useQuery({ queryKey: qk.myGroups, queryFn: () => backend.myGroups() });
 export const useGroup = (id: string) => useQuery({ queryKey: qk.group(id), queryFn: () => backend.getGroup(id) });
+export const useFriends = () => useQuery({ queryKey: qk.friends, queryFn: () => backend.listFriends() });
+export const useFriendPlans = () => useQuery({ queryKey: qk.friendPlans, queryFn: () => backend.friendPlans() });
 export const useMe = () => useQuery({ queryKey: qk.me, queryFn: () => backend.getMe() });
 
 /** Chat messages, kept live with a realtime subscription. Also refreshes the group (joins, leaves, seats). */
@@ -94,4 +99,44 @@ export function useReportUser() {
   return useMutation({
     mutationFn: (a: { userId: string; groupId?: string; reason: ReportReason; details?: string }) => backend.reportUser(a),
   });
+}
+
+export function useSetGroupVisibility() {
+  const done = useInvalidateGroups();
+  return useMutation({
+    mutationFn: (a: { id: string; visibility: Visibility }) => backend.setGroupVisibility(a.id, a.visibility),
+    onSuccess: done,
+  });
+}
+export function useInviteFriends() {
+  const done = useInvalidateGroups();
+  return useMutation({
+    mutationFn: (a: { groupId: string; userIds: string[] }) => backend.inviteFriends(a.groupId, a.userIds),
+    onSuccess: done,
+  });
+}
+
+/** Friend changes also change which groups you can see. */
+function useInvalidateFriends() {
+  const qc = useQueryClient();
+  const groups = useInvalidateGroups();
+  return () => Promise.all([qc.invalidateQueries({ queryKey: qk.friends }), groups()]);
+}
+export function useMatchContacts() {
+  return useMutation({ mutationFn: (contacts: PhoneContact[]) => backend.matchContacts(contacts) });
+}
+export function useAddFriend() {
+  const done = useInvalidateFriends();
+  return useMutation({ mutationFn: (userId: string) => backend.addFriend(userId), onSuccess: done });
+}
+export function useRespondToFriend() {
+  const done = useInvalidateFriends();
+  return useMutation({
+    mutationFn: (a: { userId: string; accept: boolean }) => backend.respondToFriend(a.userId, a.accept),
+    onSuccess: done,
+  });
+}
+export function useRemoveFriend() {
+  const done = useInvalidateFriends();
+  return useMutation({ mutationFn: (userId: string) => backend.removeFriend(userId), onSuccess: done });
 }

@@ -34,16 +34,18 @@ To use Supabase, copy `.env.example` to `.env` and fill in the project URL and a
 | `(tabs)/index` | Movies: groups forming tonight, now playing |
 | `movie/[id]` | Movie detail: day picker, AMC theaters, showtime chips with group counts |
 | `showtime/[id]` | Groups for one showtime, start a group |
-| `group/[id]` | Group page: join or request, buy on AMC, seats, realtime chat, approve requests, block, report, leave |
-| `group/new` | Start a group: size, public or private, open or approval, note |
+| `group/[id]` | Group page: join or request, buy on AMC, seats, realtime chat, invite friends, make private/public (host), approve requests, block, report, leave |
+| `group/new` | Start a group: size, private (friends) or public, open or approval, note |
 | `verify` | Phone OTP, then ID and selfie (Persona), then review (modal) |
 | `(tabs)/profile` | Profile, verification state, AMC Stubs tier, top 4 films, safety |
-| `(tabs)/groups`, `(tabs)/friends` | My Groups, Friends placeholder |
+| `(tabs)/groups` | My Groups |
+| `(tabs)/friends` | Friends, each with their upcoming groups and a one-tap Join; friend requests |
+| `friends/add` | Add friends from phone contacts (hashed numbers only); text invites for the rest |
 | `invite/[code]` | Private group invite link |
 
 ## Supabase setup
 
-1. `supabase db push` applies `supabase/migrations/0001_init.sql`. For local dev, also load `supabase/seed.sql`.
+1. `supabase db push` applies `supabase/migrations/` (`0001_init.sql`, `0002_friends.sql`). For local dev, also load `supabase/seed.sql`.
 2. Turn on **Phone** auth with an SMS provider (Twilio, MessageBird…).
 3. Deploy the functions:
    - `persona-start`: secrets `PERSONA_API_KEY`, `PERSONA_TEMPLATE_ID` (an ID + selfie template), `APP_REDIRECT_URI=plusone://verify-done`
@@ -60,9 +62,10 @@ npm run typecheck
 PGURL=postgres://postgres@localhost:5432 npm run test:db
 ```
 
-`test:db` runs 30 schema and RLS checks on a plain local Postgres, using a stub of Supabase's `auth` schema.
-It covers the verification gate, capacity, private invite codes, approvals, seat format, blocking, reports and
-host handoff.
+`test:db` runs 59 schema and RLS checks on a plain local Postgres, using a stub of Supabase's `auth` schema.
+It covers the verification gate, capacity, private invite codes, approvals, seat format, blocking, reports,
+host handoff, friend requests, contact matching, friends seeing and joining private groups, invites, and
+switching a group between private and public.
 
 ```bash
 npx expo export -p web

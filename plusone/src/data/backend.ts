@@ -1,5 +1,5 @@
 import type {
-  Group, InvitePreview, Me, Message, Movie, NewGroupInput, ReportReason, ShowtimeDetail, ShowtimeWithGroups, Theater,
+  ContactMatch, Friend, FriendPlan, FriendState, Group, PhoneContact, Visibility, InvitePreview, Me, Message, Movie, NewGroupInput, ReportReason, ShowtimeDetail, ShowtimeWithGroups, Theater,
 } from '../lib/types';
 
 /**
@@ -27,6 +27,23 @@ export interface Backend {
   leaveGroup(id: string): Promise<void>;
   setSeat(groupId: string, seat: string | null): Promise<void>;
   previewInvite(code: string): Promise<InvitePreview | null>;
+  /** Host only. Private: your friends see it and can join. Public: anyone verified can find it. */
+  setGroupVisibility(id: string, visibility: Visibility): Promise<void>;
+  /** Members invite their friends; invited friends join without approval. */
+  inviteFriends(groupId: string, userIds: string[]): Promise<void>;
+
+  // Friends
+  /** Your friends plus requests either way. */
+  listFriends(): Promise<Friend[]>;
+  /** Upcoming groups your friends are in that you can see, soonest first. */
+  friendPlans(): Promise<FriendPlan[]>;
+  /** Which contacts are on PlusOne. Numbers are hashed on the device before they're sent. */
+  matchContacts(contacts: PhoneContact[]): Promise<ContactMatch[]>;
+  /** Returns 'friends' if they had already asked you. */
+  addFriend(userId: string): Promise<FriendState>;
+  respondToFriend(userId: string, accept: boolean): Promise<void>;
+  /** Unfriend, or cancel a request you sent. */
+  removeFriend(userId: string): Promise<void>;
 
   // Chat
   listMessages(groupId: string): Promise<Message[]>;
@@ -58,6 +75,8 @@ export function friendlyError(e: unknown): string {
     already_in_group_for_showtime: 'You’re already in a group for this showtime.',
     cannot_join: 'You can’t join this group.',
     not_host: 'Only the host can do that.',
+    cannot_add: 'You can’t add this person.',
+    too_many_requests: 'You’ve sent a lot of requests today. Try again tomorrow.',
   };
   const key = Object.keys(map).find((k) => msg.includes(k));
   return key ? map[key] : 'Something went wrong. Try again.';

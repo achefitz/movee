@@ -3,15 +3,15 @@ import { Linking, Pressable, Share, StyleSheet, Text, TextInput, View, type Scro
 import * as ExpoLinking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
 import { More } from '../../components/icons';
-import { PersonRow } from '../../components/people';
+import { Avatar, PersonRow } from '../../components/people';
 import { Screen } from '../../components/Screen';
 import { Sheet, SheetItem } from '../../components/Sheet';
 import { useToast } from '../../components/Toast';
 import { BackButton, Button, ErrorView, H1, H2, Loading, Note, Sub } from '../../components/ui';
 import { friendlyError } from '../../data';
 import {
-  useBlockUser, useGroup, useJoinGroup, useLeaveGroup, useMe, useMessages, useReportUser, useRespondToRequest,
-  useSendMessage, useSetSeat,
+  useBlockUser, useFriends, useGroup, useInviteFriends, useJoinGroup, useLeaveGroup, useMe, useMessages, useReportUser,
+  useRespondToRequest, useSendMessage, useSetGroupVisibility, useSetSeat,
 } from '../../data/hooks';
 import { color, font } from '../../lib/theme';
 import { whenLabel } from '../../lib/time';
@@ -44,12 +44,15 @@ export default function GroupScreen() {
   const block = useBlockUser();
   const report = useReportUser();
   const verified = useVerifiedAction();
+  const friends = useFriends();
+  const inviteFriends = useInviteFriends();
+  const setVisibility = useSetGroupVisibility();
 
   const scroll = useRef<ScrollViewInstance>(null);
   const [seat, setSeatText] = useState('');
   const [draft, setDraft] = useState('');
   const [target, setTarget] = useState<Person | null>(null);
-  const [sheet, setSheet] = useState<'person' | 'report' | 'block' | 'leave' | null>(null);
+  const [sheet, setSheet] = useState<'person' | 'report' | 'block' | 'leave' | 'invite' | null>(null);
   const closeSheet = () => { setSheet(null); setTarget(null); };
 
   if (q.isPending) return <Screen><BackButton /><Loading /></Screen>;
@@ -85,6 +88,16 @@ export default function GroupScreen() {
     Share.share({ message: `Come see ${st.movie.title} with us, ${whenLabel(st.startsAt)} at ${st.theater.name}. Join on PlusOne: ${url}` });
   };
 
+  const myFriends = (friends.data ?? []).filter((f) => f.state === 'friends').map((f) => f.person);
+  const isPrivate = g.visibility === 'private';
+  const onToggleVisibility = () => {
+    const next = isPrivate ? 'public' : 'private';
+    setVisibility.mutate({ id: g.id, visibility: next }, {
+      onSuccess: () => toast(next === 'public' ? 'Group is public. Anyone verified can find it.' : 'Group is private. Only your friends and people you invite can see it.'),
+      onError: (e) => toast(friendlyError(e)),
+    });
+  };
+
   let action;
   if (inGroup) {
     action = <Button label="Buy your ticket on AMC ↗" accessibilityHint="Opens AMC to buy your ticket"
@@ -108,8 +121,23 @@ export default function GroupScreen() {
       {inGroup && (
         <Text style={s.pin}>📍 Meet: lobby by concessions, 15 min before. Tickets are bought on AMC; post your seat so the group can sit together.</Text>
       )}
-      {inGroup && g.visibility === 'private' && g.inviteCode && (
-        <Button label="Share invite link" variant="ghost" onPress={onInvite} />
+      {inGroup && (
+        <View style={s.inviteRow}>
+          <Button label="Invite friends" variant="ghost" style={{ flex: 1 }} onPress={() => setSheet('invite')} />
+          {isPrivate && g.inviteCode && <Button label="Share link" variant="ghost" style={{ flex: 1 }} onPress={onInvite} />}
+        </View>
+      )}
+      {isHost && (
+        <View style={s.vis}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.visTitle}>{isPrivate ? 'Private' : 'Public'}</Text>
+            <Text style={s.visSub}>{isPrivate
+              ? 'Your friends see it next to your name and can join. Others need your link.'
+              : 'Anyone verified can find it on the showtime.'}</Text>
+          </View>
+          <Button compact variant="ghost" label={isPrivate ? 'Make public' : 'Make private'}
+            loading={setVisibility.isPending} onPress={onToggleVisibility} />
+        </View>
       )}
 
       {isHost && requests.length > 0 && (
@@ -202,6 +230,27 @@ export default function GroupScreen() {
         }} />
       </Sheet>
 
+      <Sheet visible={sheet === 'invite'} onClose={closeSheet} title="Invite friends">
+        {myFriends.length === 0 && <Sub style={{ paddingVertical: 12 }}>Add friends from the Friends tab first.</Sub>}
+        {myFriends.map((p) => {
+          const isGoing = going.some((m) => m.person.id === p.id);
+          const wasInvited = g.invitedIds.includes(p.id);
+          return (
+            <View key={p.id} style={s.friendRow}>
+              <Avatar person={p} size={32} />
+              <Text style={s.friendName}>{displayName(p)}</Text>
+              {isGoing ? <Text style={s.visSub}>Going</Text>
+                : wasInvited ? <Text style={s.visSub}>Invited</Text>
+                : <Button compact label="Invite" accessibilityLabel={`Invite ${displayName(p)}`}
+                    onPress={() => inviteFriends.mutate({ groupId: g.id, userIds: [p.id] }, {
+                      onSuccess: () => toast(`Invited ${p.firstName}. They can join without approval.`),
+                      onError: (e) => toast(friendlyError(e)),
+                    })} />}
+            </View>
+          );
+        })}
+      </Sheet>
+
       <Sheet visible={sheet === 'leave'} onClose={closeSheet}
         title={isHost && going.length > 1 ? 'Leave? The next member becomes host.' : 'Leave this group?'}>
         <SheetItem label="Leave group" danger onPress={() => {
@@ -214,6 +263,15 @@ export default function GroupScreen() {
 }
 
 const s = StyleSheet.create({
+  inviteRow: { flexDirection: 'row', gap: 8 },
+  vis: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10,
+    backgroundColor: color.card, borderWidth: 1, borderColor: color.line, borderRadius: 12, padding: 12,
+  },
+  visTitle: { color: color.ink, fontFamily: font.semibold, fontSize: 14 },
+  visSub: { color: color.mute, fontFamily: font.regular, fontSize: 13, lineHeight: 18 },
+  friendRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+  friendName: { flex: 1, color: color.ink, fontFamily: font.semibold, fontSize: 15 },
   pin: { backgroundColor: color.bubble, borderRadius: 12, padding: 12, color: color.ink, fontFamily: font.regular, fontSize: 14, lineHeight: 20, marginVertical: 10, overflow: 'hidden' },
   right: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   seat: { color: color.mute, fontFamily: font.regular, fontSize: 13 },
