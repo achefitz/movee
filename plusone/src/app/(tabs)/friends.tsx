@@ -76,8 +76,8 @@ export default function FriendsScreen() {
           {accepted.length === 0 && (
             <View style={s.empty}>
               <Text style={s.emptyTitle}>See movies with people you know</Text>
-              <Sub style={{ textAlign: 'center' }}>Find friends from your contacts. When they start a private group, you’ll see it here.</Sub>
-              <Button label="Find friends from contacts" onPress={addFriends} style={{ marginTop: 12, alignSelf: 'stretch' }} />
+              <Sub style={{ textAlign: 'center' }}>Text friends your link to add them. When they start a private group, you’ll see it here.</Sub>
+              <Button label="Add friends" onPress={addFriends} style={{ marginTop: 12, alignSelf: 'stretch' }} />
             </View>
           )}
           {sorted.map(({ person }) => (
@@ -115,7 +115,7 @@ export default function FriendsScreen() {
         </>
       )}
 
-      <Note>Friends see your private groups. Last names and phone numbers stay hidden.</Note>
+      <Note>Friends see your private groups. Last names and emails stay hidden.</Note>
 
       <Sheet visible={!!target} onClose={() => setTarget(null)} title={target ? displayName(target) : ''}>
         <SheetItem label="Remove friend" danger hint="They won’t see your private groups anymore. They aren’t told."

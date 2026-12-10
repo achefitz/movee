@@ -1,5 +1,5 @@
 import type {
-  ContactMatch, Friend, FriendPlan, FriendState, Group, PhoneContact, Visibility, InvitePreview, Me, Message, Movie, NewGroupInput, ReportReason, ShowtimeDetail, Theater,
+  Friend, FriendLinkPreview, FriendPlan, FriendState, Group, Visibility, InvitePreview, Me, Message, Movie, NewGroupInput, ReportReason, ShowtimeDetail, Theater,
 } from '../lib/types';
 
 /**
@@ -38,8 +38,14 @@ export interface Backend {
   listFriends(): Promise<Friend[]>;
   /** Upcoming groups your friends are in that you can see, soonest first. */
   friendPlans(): Promise<FriendPlan[]>;
-  /** Which contacts are on PlusOne. Numbers are hashed on the device before they're sent. */
-  matchContacts(contacts: PhoneContact[]): Promise<ContactMatch[]>;
+  /** Your personal friend link's code (made on first use). Anyone who opens the link can add you. */
+  myFriendCode(): Promise<string>;
+  /** A new code; the old link stops working. */
+  resetFriendCode(): Promise<string>;
+  /** Whose link it is. Works signed out. Null if the link is unknown or was reset. */
+  previewFriendLink(code: string): Promise<FriendLinkPreview | null>;
+  /** Become friends with the link's owner straight away (sharing the link is their yes). */
+  addFriendByLink(code: string): Promise<'friends'>;
   /** Returns 'friends' if they had already asked you. */
   addFriend(userId: string): Promise<FriendState>;
   respondToFriend(userId: string, accept: boolean): Promise<void>;
@@ -56,11 +62,12 @@ export interface Backend {
   blockUser(userId: string): Promise<void>;
   reportUser(input: { userId: string; groupId?: string; reason: ReportReason; details?: string }): Promise<void>;
 
-  // You. Accounts are a phone number and a name: no password, no ID check.
+  // You. Accounts are an email, a password and a name. No ID check.
   getMe(): Promise<Me | null>;
-  sendPhoneCode(phone: string): Promise<void>;
-  confirmPhoneCode(phone: string, code: string): Promise<void>;
-  /** Last step of sign-up. Only the last initial is kept. */
+  /** Creates the account, signs you in and saves your name (only the last initial is kept). */
+  signUp(input: { email: string; password: string; first: string; last: string }): Promise<void>;
+  signIn(email: string, password: string): Promise<void>;
+  /** For an account that has no name yet. */
   setName(first: string, last: string): Promise<void>;
   signOut(): Promise<void>;
 }
@@ -69,7 +76,15 @@ export interface Backend {
 export function friendlyError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
   const map: Record<string, string> = {
-    verification_required: 'Sign up with your phone number first.',
+    verification_required: 'Create an account first.',
+    'User already registered': 'There’s already an account with this email. Sign in instead.',
+    'Invalid login credentials': 'Wrong email or password.',
+    'Email not confirmed': 'Confirm your email first: check your inbox for the link.',
+    'Password should be': 'Use a longer password: at least 8 characters.',
+    'Unable to validate email address': 'That email doesn’t look right.',
+    'rate limit': 'Too many tries. Wait a minute and try again.',
+    confirm_email: 'Check your email to confirm your account, then sign in.',
+    weak_password: 'Use a longer password: at least 8 characters.',
     invalid_name: 'Enter your first name.',
     invalid_time: 'Pick a time in the next two weeks.',
     movie_unavailable: 'This film isn’t playing anymore.',

@@ -7,7 +7,7 @@ Expo app ──(supabase-js, RLS)──▶ Supabase Postgres
    │                              ▲   ▲
    │ realtime (messages)          │   │ upsert every 30 min (pg_cron)
    │                              │   └── edge fn: sync-showtimes ◀── showtime provider (AMC NYC)
-   └─ phone sign-in (Supabase Auth OTP, SMS via Twilio)
+   └─ email + password sign-in (Supabase Auth, no confirmation email)
 ```
 
 * **For now there is no provider: hosts enter showtimes.** `create_group_at(movie, theater,
@@ -23,14 +23,14 @@ Expo app ──(supabase-js, RLS)──▶ Supabase Postgres
   `security definer` Postgres functions. Clients cannot insert into `groups` or
   `group_members` directly, so capacity, account and block rules can't be
   skipped.
-* An account is a confirmed phone number plus a first name (`is_verified()`, kept under
-  its old name; set via `set_my_name()`). No password and, for now, no ID check.
+* An account is a signed-in user (email + password) with a first name (`is_verified()`,
+  kept under its old name; set via `set_my_name()`). No ID check for now.
 
 ## Tables
 
 | Table | What it holds | Notes |
 |---|---|---|
-| `profiles` | first name, last initial, avatar colour, AMC Stubs tier, top 4 films | 1:1 with `auth.users`. Phone stays in `auth.users` and is never exposed. Name is set at sign-up (`set_my_name`), last initial only. |
+| `profiles` | first name, last initial, avatar colour, AMC Stubs tier, top 4 films | 1:1 with `auth.users`. Email stays in `auth.users` and is never exposed. Name is set at sign-up (`set_my_name`), last initial only. |
 | `theaters` | AMC NYC theatres: name, neighbourhood, address, lat/lng, ticket URL | `provider_id` unique, for upserts. |
 | `movies` | title, genre, MPAA rating, runtime, poster URL, fallback gradient colours | `provider_id` unique. |
 | `showtimes` | movie, theatre, `starts_at`, format (IMAX, Dolby…), `purchase_url`, sold out | The AMC deep link lives here. |
@@ -40,7 +40,7 @@ Expo app ──(supabase-js, RLS)──▶ Supabase Postgres
 | `blocks` | blocker, blocked | Hides messages and stops the two people from being in a group together. |
 | `friendships` | requester, addressee, status pending/accepted | One row per pair. Changed only through RPCs; blocking deletes it. |
 | `group_invites` | group, invited user, invited by | A member invites their own friends; invited people join without approval. |
-| `phone_hashes` | user, SHA-256 of their confirmed phone number (E.164) | Kept in sync from `auth.users` by a trigger. No read policy: only `match_contacts()` uses it. |
+| `friend_links` | user, random code | One per person. No policies: only `my_friend_code()`, `reset_friend_code()`, `preview_friend_link()` and `add_friend_by_link()` touch it. |
 | `reports` | reporter, reported user, group, message, reason, details, status | Reporter can insert; only moderators read. |
 
 ## Row-level security summary
@@ -58,17 +58,18 @@ Expo app ──(supabase-js, RLS)──▶ Supabase Postgres
   requires an account and being an approved member.
 * `rpc`: `create_group`, `join_group`, `respond_to_request`, `leave_group`,
   `preview_invite`, `block_user`, `send_friend_request`, `respond_to_friend_request`,
-  `remove_friend`, `match_contacts`, `invite_to_group`, `set_group_visibility`,
-  `group_invite_code`, `create_group_at`, `set_my_name`.
+  `remove_friend`, `invite_to_group`, `set_group_visibility`,
+  `group_invite_code`, `create_group_at`, `set_my_name`, `my_friend_code`,
+  `reset_friend_code`, `preview_friend_link` (also signed out), `add_friend_by_link`.
 
-## Contacts
+## Friend links
 
-The app reads names and numbers from the phone (expo-contacts), normalizes each number to
-E.164, and hashes it with SHA-256 on the device. Only hashes go to `match_contacts()`, which
-returns only the ones that belong to PlusOne users, minus blocked people. Phone numbers are a
-small space, so a hash alone doesn't make a number secret: what protects people is that
-`phone_hashes` can't be read and lookups are capped at 2,000 per call. Only numbers confirmed
-by SMS count, so nobody can claim someone else's number.
+Everyone has a personal link (`/add/<code>`, 12 random characters). You text it to friends;
+opening it shows your first name and last initial, and tapping Add makes you friends at once:
+sharing the link is your yes. Anyone holding it can add you, so "New link" retires the old one
+(friends stay friends). Blocked people get nothing back from the preview and can't add you.
+Contact matching by phone number was removed in 0005: without SMS-confirmed numbers anyone
+could claim a friend's number.
 
 ## Folder structure
 
@@ -86,9 +87,10 @@ plusone/
 │  │  ├─ showtime/[id].tsx       Groups for one showtime
 │  │  ├─ group/[id].tsx          Group page, seats, chat, block/report/leave
 │  │  ├─ group/new.tsx           Start a group: theater, day, typed time (?movieId=&day=)
-│  │  ├─ friends/add.tsx         Add friends from contacts
+│  │  ├─ friends/add.tsx         Your friend link
+│  │  ├─ add/[code].tsx          Someone's friend link: one tap to add
 │  │  ├─ invite/[code].tsx       Private group invite link
-│  │  └─ signup.tsx              Phone, code, name (modal)
+│  │  └─ signup.tsx              Create account / sign in (modal)
 │  ├─ components/                UI kit matching the prototype
 │  ├─ data/
 │  │  ├─ backend.ts              Backend interface the screens use
@@ -96,15 +98,16 @@ plusone/
 │  │  ├─ mockBackend.ts          In-memory demo (no keys needed)
 │  │  ├─ index.ts                picks one from env
 │  │  └─ hooks.ts                React Query hooks
-│  └─ lib/                       theme, types, time (NYC), sign-up gate, phone, contacts
+│  └─ lib/                       theme, types, time (NYC), sign-up gate, confirm dialog
 ├─ supabase/
 │  ├─ migrations/0001_init.sql   schema, RLS, functions, realtime
-│  ├─ migrations/0002_friends.sql friends, contact matching, friends-first private groups
+│  ├─ migrations/0002_friends.sql friends, friends-first private groups
 │  ├─ migrations/0003_phone_accounts.sql  account = phone + name
 │  ├─ migrations/0004_host_showtimes.sql  hosts enter showtimes (create_group_at)
+│  ├─ migrations/0005_email_accounts.sql  account = email + password + name; friend links
 │  ├─ seed.sql                   AMC NYC theatres
 │  ├─ movies.sql                 films now playing (scripts/movies-sql.mjs)
-│  ├─ tests/                     RLS + function tests (run.sh, 77 checks)
+│  ├─ tests/                     RLS + function tests (run.sh, 93 checks)
 │  └─ functions/
 │     └─ sync-showtimes/         provider adapter → upsert movies/showtimes
 └─ docs/ARCHITECTURE.md
@@ -112,10 +115,11 @@ plusone/
 
 ## Decisions worth revisiting
 
-* **Phone-number accounts, no ID check (for now).** Sign-up works like Partiful:
-  number, texted code, name. Supabase Auth phone OTP is both sign-up and sign-in;
-  Twilio or MessageBird is set up in Supabase Auth. An earlier version required an
-  ID + selfie check through Persona (see git history) if that's wanted again.
+* **Email + password accounts, no ID check (for now).** Free: with "Confirm email"
+  off, Supabase sends no email at all. Phone sign-in (SMS codes, contact matching) was
+  dropped in 0005 to avoid paying for texts; it's in git history (0002/0003) if wanted
+  back. No password reset until a mail provider is set up. An earlier version required
+  an ID + selfie check through Persona (see git history).
 * **Showtime data.** AMC's own API needs vendor approval. `sync-showtimes` has a
   provider interface, so we can start with a licensed aggregator and switch to
   AMC's later. Store each showtime's `purchase_url` from the provider. Opening it

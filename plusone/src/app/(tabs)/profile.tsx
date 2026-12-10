@@ -30,7 +30,7 @@ export default function ProfileScreen() {
           : <View style={s.blank} />}
         <View>
           <Text style={s.name}>{me && signedIn ? displayName(me) : 'Guest'}</Text>
-          <Meta>{signedIn ? me?.phoneLabel ?? '' : 'Browse freely. Sign up to join groups.'}</Meta>
+          <Meta>{signedIn ? me?.email ?? '' : 'Browse freely. Sign up to join groups.'}</Meta>
         </View>
       </View>
 
@@ -41,7 +41,7 @@ export default function ProfileScreen() {
       </View>
 
       {!signedIn && (
-        <Button label="Sign up with your phone number" style={{ marginTop: 16 }} onPress={() => router.push('/signup')} />
+        <Button label="Create an account or sign in" style={{ marginTop: 16 }} onPress={() => router.push('/signup')} />
       )}
 
       {top.length > 0 && (
@@ -55,7 +55,7 @@ export default function ProfileScreen() {
       )}
 
       <H2>Safety</H2>
-      <Sub>Groups meet only inside the theater. Last names and phone numbers stay hidden. You can block, report or leave a group at any time from the group page.</Sub>
+      <Sub>Groups meet only inside the theater. Last names and emails stay hidden. You can block, report or leave a group at any time from the group page.</Sub>
       {signedIn && <Button label="Sign out" variant="ghost" style={{ marginTop: 18 }} onPress={signOut} />}
       <Note>Film data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</Note>
     </Screen>

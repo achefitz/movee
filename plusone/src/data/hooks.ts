@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { backend } from './index';
 import type { GroupFilter } from './backend';
-import type { NewGroupInput, PhoneContact, ReportReason, Visibility } from '../lib/types';
+import type { NewGroupInput, ReportReason, Visibility } from '../lib/types';
 
 export const qk = {
   movies: ['movies'] as const,
@@ -119,8 +119,21 @@ function useInvalidateFriends() {
   const groups = useInvalidateGroups();
   return () => Promise.all([qc.invalidateQueries({ queryKey: qk.friends }), groups()]);
 }
-export function useMatchContacts() {
-  return useMutation({ mutationFn: (contacts: PhoneContact[]) => backend.matchContacts(contacts) });
+export const useMyFriendCode = (enabled: boolean) =>
+  useQuery({ queryKey: ['friendCode'], queryFn: () => backend.myFriendCode(), enabled, staleTime: Infinity });
+export const useFriendLink = (code: string) =>
+  useQuery({ queryKey: ['friendLink', code], queryFn: () => backend.previewFriendLink(code) });
+export function useResetFriendCode() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: () => backend.resetFriendCode(), onSuccess: (c) => qc.setQueryData(['friendCode'], c) });
+}
+export function useAddFriendByLink() {
+  const qc = useQueryClient();
+  const done = useInvalidateFriends();
+  return useMutation({
+    mutationFn: (code: string) => backend.addFriendByLink(code),
+    onSuccess: (_s, code) => Promise.all([done(), qc.invalidateQueries({ queryKey: ['friendLink', code] })]),
+  });
 }
 export function useAddFriend() {
   const done = useInvalidateFriends();

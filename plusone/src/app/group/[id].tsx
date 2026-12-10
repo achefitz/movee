@@ -205,7 +205,7 @@ export default function GroupScreen() {
         </>
       ) : <Sub style={{ marginTop: 14 }}>Group chat opens once you join.</Sub>}
 
-      <Note>Groups meet only inside the theater. Last names and phone numbers stay hidden.</Note>
+      <Note>Groups meet only inside the theater. Last names and emails stay hidden.</Note>
 
       {/* Per-person actions */}
       <Sheet visible={sheet === 'person'} onClose={closeSheet} title={target ? displayName(target) : ''}>

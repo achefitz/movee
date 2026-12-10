@@ -77,10 +77,8 @@ export type Message = {
 };
 
 export type Me = Person & {
-  /** Signed in with a confirmed phone number. */
-  phoneVerified: boolean;
-  /** Masked, e.g. "(212) •••-0147". */
-  phoneLabel: string | null;
+  /** The email you sign in with; null when signed out. Never shown to anyone else. */
+  email: string | null;
   stubsTier: 'insider' | 'premiere' | 'a_list' | null;
   topMovieIds: string[];
 };
@@ -104,9 +102,8 @@ export type Friend = { person: Person; state: FriendState };
 /** A friend's upcoming group you can see: theirs if it's private, or a public one they're in. */
 export type FriendPlan = { friend: Person; group: Group; invitedYou: boolean };
 
-/** A phone contact, and the PlusOne account its number belongs to, if any. */
-export type PhoneContact = { id: string; name: string; phones: string[] };
-export type ContactMatch = { contact: PhoneContact; person: Person | null; state: FriendState | null };
+/** Whose friend link this is, and where you stand with them ('self' if it's your own). */
+export type FriendLinkPreview = { person: Person; state: FriendState | 'self' | null };
 
 export type InvitePreview = { groupId: string; showtime: ShowtimeDetail; hostName: string; memberCount: number; capacity: number };
 
@@ -114,5 +111,5 @@ export const approvedMembers = (g: Group) => g.members.filter((m) => m.status ==
 export const displayName = (p: Pick<Person, 'firstName' | 'lastInitial'>) =>
   p.lastInitial ? `${p.firstName} ${p.lastInitial}.` : p.firstName || 'Member';
 
-/** Has a PlusOne account: confirmed phone plus a first name. What joining and hosting need. */
-export const hasAccount = (me: Me | null | undefined) => !!me?.phoneVerified && !!me.firstName;
+/** Has a PlusOne account: signed in with a first name. What joining, hosting and adding friends need. */
+export const hasAccount = (me: Me | null | undefined) => !!me?.email && !!me.firstName;

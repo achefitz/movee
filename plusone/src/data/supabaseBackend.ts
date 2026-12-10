@@ -3,9 +3,8 @@ import { createClient } from '@supabase/supabase-js';
 import { AppState, Platform } from 'react-native';
 import type { Backend } from './backend';
 import type {
-  ContactMatch, Friend, FriendPlan, FriendState, Group, Me, Member, MemberStatus, Message, Movie, Person, ShowtimeDetail, Theater,
+  Friend, FriendPlan, FriendState, Group, Me, Member, MemberStatus, Message, Movie, Person, ShowtimeDetail, Theater,
 } from '../lib/types';
-import { hashPhone, maskPhone, normalizePhone } from '../lib/phone';
 import { nyDayRange } from '../lib/time';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- rows are mapped into domain types right here.
@@ -185,22 +184,18 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       }
       return plans.sort((a, b) => byStart(a.group, b.group));
     },
-    async matchContacts(contacts): Promise<ContactMatch[]> {
-      // Hash every number on the device; only hashes are sent, and only matches come back.
-      const hashesByContact = await Promise.all(contacts.map(async (c) => {
-        const nums = [...new Set(c.phones.map(normalizePhone).filter((n): n is string => !!n))];
-        return Promise.all(nums.map(hashPhone));
-      }));
-      const all = [...new Set(hashesByContact.flat())];
-      const found = new Map<string, any>();
-      for (let i = 0; i < all.length; i += 2000) {
-        const rows = must(await sb.rpc('match_contacts', { p_hashes: all.slice(i, i + 2000) })) as any[];
-        for (const r of rows) found.set(r.hash, r);
-      }
-      return contacts.map((contact, i) => {
-        const r = hashesByContact[i].map((h) => found.get(h)).find(Boolean);
-        return r ? { contact, person: person(r), state: r.friend_state } : { contact, person: null, state: null };
-      });
+    async myFriendCode() {
+      return must(await sb.rpc('my_friend_code')) as string;
+    },
+    async resetFriendCode() {
+      return must(await sb.rpc('reset_friend_code')) as string;
+    },
+    async previewFriendLink(code) {
+      const rows = must(await sb.rpc('preview_friend_link', { p_code: code })) as any[];
+      return rows[0] ? { person: person(rows[0]), state: rows[0].friend_state } : null;
+    },
+    async addFriendByLink(code) {
+      return must(await sb.rpc('add_friend_by_link', { p_code: code })) as 'friends';
     },
     async addFriend(userId) {
       return must(await sb.rpc('send_friend_request', { p_user_id: userId })) as FriendState;
@@ -247,17 +242,20 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
         .select(`${PROFILE}, amc_stubs_tier, top_movie_ids`).eq('id', session.user.id).single());
       return {
         ...person(p),
-        phoneVerified: !!session.user.phone_confirmed_at,
-        phoneLabel: session.user.phone ? maskPhone(session.user.phone) : null,
+        email: session.user.email ?? null,
         stubsTier: p.amc_stubs_tier,
         topMovieIds: p.top_movie_ids,
       };
     },
-    async sendPhoneCode(phone) {
-      must(await sb.auth.signInWithOtp({ phone }));
+    async signUp({ email, password, first, last }) {
+      const data = must(await sb.auth.signUp({ email: email.trim(), password }));
+      // With "Confirm email" on in Supabase Auth there's no session until they click the link.
+      if (!data.session) throw new Error('confirm_email');
+      must(await sb.rpc('set_my_name', { p_first: first, p_last: last }));
     },
-    async confirmPhoneCode(phone, code) {
-      must(await sb.auth.verifyOtp({ phone, token: code, type: 'sms' }));
+    async signIn(email, password) {
+      const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
+      if (error) throw new Error(error.message);
     },
     async setName(first, last) {
       must(await sb.rpc('set_my_name', { p_first: first, p_last: last }));

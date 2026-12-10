@@ -2,9 +2,8 @@
 // It follows the same rules as the SQL functions (an account to join, capacity, one group per showtime).
 import type { Backend } from './backend';
 import type {
-  FriendState, Group, Me, MemberStatus, Message, Movie, NewGroupInput, Person, PhoneContact, Showtime, ShowtimeDetail, Theater,
+  FriendState, Group, Me, MemberStatus, Message, Movie, NewGroupInput, Person, Showtime, ShowtimeDetail, Theater,
 } from '../lib/types';
-import { maskPhone, normalizePhone } from '../lib/phone';
 import { hasAccount } from '../lib/types';
 import { nyDayKey, nyWallTime, upcomingDays } from '../lib/time';
 import nowPlaying from './tmdb-now-playing.json';
@@ -46,30 +45,20 @@ const people: Record<string, Person> = Object.fromEntries([
 ].map((p) => [p.id, p]));
 
 const me: Me = {
-  // Signed out until you sign up with a phone number and a name.
+  // Signed out until you create an account (any email, any password of 8+ characters).
   id: ME, firstName: '', lastInitial: null, avatarColor: '#ff6a4d', moviesSeen: 0,
-  phoneVerified: false, phoneLabel: null, stubsTier: 'a_list', topMovieIds: movies.slice(0, 4).map((m) => m.id),
+  email: null, stubsTier: 'a_list', topMovieIds: movies.slice(0, 4).map((m) => m.id),
 };
 people[ME] = me;
 
-// Friends: Maya and Dev are friends, Sam has asked to be one. Phone numbers are for contact matching.
-const phones: Record<string, string> = {
-  maya: '+12125550101', dev: '+12125550102', sam: '+12125550103', lena: '+12125550104', theo: '+19175550105',
-};
+// Friends: Maya and Dev are friends, Sam has asked to be one.
 const friendships = new Map<string, FriendState>([['maya', 'friends'], ['dev', 'friends'], ['sam', 'incoming']]);
 const isFriend = (id: string) => friendships.get(id) === 'friends';
 
-/** What the web demo shows as "your contacts" (a browser can't read a phone's address book). */
-export const SAMPLE_CONTACTS: PhoneContact[] = [
-  { id: 'c1', name: 'Maya Rodriguez', phones: ['(212) 555-0101'] },
-  { id: 'c2', name: 'Dev Patel', phones: ['212-555-0102'] },
-  { id: 'c3', name: 'Sam Kim', phones: ['+1 212 555 0103'] },
-  { id: 'c4', name: 'Lena Torres', phones: ['2125550104'] },
-  { id: 'c5', name: 'Theo Martin', phones: ['(917) 555-0105'] },
-  { id: 'c6', name: 'Jordan Lee', phones: ['(646) 555-0188'] },
-  { id: 'c7', name: 'Priya Shah', phones: ['(718) 555-0142'] },
-  { id: 'c8', name: 'Mom', phones: ['(201) 555-0110'] },
-];
+// Friend links. Lena's is the one the demo lets you open; yours is made on first use.
+const friendLinks = new Map<string, string>([['lena-demo-link', 'lena'], ['theo-demo-link', 'theo']]);
+export const DEMO_FRIEND_LINK = 'lena-demo-link';
+const randomCode = () => Math.random().toString(36).slice(2, 14);
 
 // Showtimes exist only where a host entered one (there's no showtime feed yet). Seeded groups
 // below create theirs; if today's time has passed, the seed moves to the next day.
@@ -303,16 +292,36 @@ export const mockBackend: Backend = {
     }
     return plans.sort((a, b) => a.group.showtime.startsAt.localeCompare(b.group.showtime.startsAt));
   },
-  async matchContacts(contacts) {
-    await wait(300);
+  async myFriendCode() {
+    await wait(60);
     requireAccount();
-    const byPhone = new Map(Object.entries(phones).map(([id, ph]) => [ph, id]));
-    return contacts.map((contact) => {
-      const id = contact.phones.map(normalizePhone).map((ph) => ph && byPhone.get(ph)).find(Boolean);
-      return id && !blocked.has(id)
-        ? { contact, person: people[id], state: friendships.get(id) ?? null }
-        : { contact, person: null, state: null };
-    });
+    const mine = [...friendLinks].find(([, id]) => id === ME)?.[0];
+    if (mine) return mine;
+    const code = randomCode();
+    friendLinks.set(code, ME);
+    return code;
+  },
+  async resetFriendCode() {
+    await wait();
+    requireAccount();
+    for (const [c, id] of friendLinks) if (id === ME) friendLinks.delete(c);
+    const code = randomCode();
+    friendLinks.set(code, ME);
+    return code;
+  },
+  async previewFriendLink(code) {
+    await wait(100);
+    const id = friendLinks.get(code);
+    if (!id || blocked.has(id) || !people[id].firstName) return null;
+    return { person: people[id], state: id === ME ? 'self' : friendships.get(id) ?? null };
+  },
+  async addFriendByLink(code) {
+    await wait();
+    requireAccount();
+    const id = friendLinks.get(code);
+    if (!id || id === ME || blocked.has(id)) fail('cannot_add');
+    friendships.set(id!, 'friends');
+    return 'friends';
   },
   async addFriend(userId) {
     await wait();
@@ -365,26 +374,30 @@ export const mockBackend: Backend = {
   async reportUser() { await wait(); },
 
   async getMe() { await wait(60); return { ...me }; },
-  async sendPhoneCode(phone) {
+  async signUp({ email, password, first, last }) {
     await wait(400);
-    if (phone.replace(/\D/g, '').length < 10) fail('invalid_phone');
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) fail('Unable to validate email address');
+    if (password.length < 8) fail('weak_password');
+    me.email = email.trim().toLowerCase();
+    await this.setName(first, last);
   },
-  async confirmPhoneCode(phone, code) {
+  async signIn(email, password) {
     await wait(400);
-    if (!/^\d{6}$/.test(code)) fail('invalid_code');
-    me.phoneVerified = true;
-    me.phoneLabel = maskPhone(phone);
+    // Demo: any email and any password of 8+ characters. A returning demo person keeps their name.
+    if (!/^\S+@\S+\.\S+$/.test(email.trim()) || password.length < 8) fail('Invalid login credentials');
+    me.email = email.trim().toLowerCase();
+    if (!me.firstName) { me.firstName = email.trim().split('@')[0].replace(/[^a-z]/gi, '').slice(0, 20) || 'You'; me.firstName = me.firstName[0].toUpperCase() + me.firstName.slice(1); }
   },
   async setName(first, last) {
     await wait(200);
     const f = first.trim().replace(/\s+/g, ' ');
-    if (!me.phoneVerified) fail('not_signed_in');
+    if (!me.email) fail('not_signed_in');
     if (!f || f.length > 40) fail('invalid_name');
     me.firstName = f;
     me.lastInitial = last.trim().slice(0, 1).toUpperCase() || null;
   },
   async signOut() {
     await wait(100);
-    Object.assign(me, { firstName: '', lastInitial: null, phoneVerified: false, phoneLabel: null });
+    Object.assign(me, { firstName: '', lastInitial: null, email: null });
   },
 };
