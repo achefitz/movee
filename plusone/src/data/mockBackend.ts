@@ -71,24 +71,28 @@ export const SAMPLE_CONTACTS: PhoneContact[] = [
   { id: 'c8', name: 'Mom', phones: ['(201) 555-0110'] },
 ];
 
-// Showtimes: 4:30pm, 7:15pm, 9:45pm New York time, five days, every film everywhere.
+// Showtimes exist only where a host entered one (there's no showtime feed yet). Seeded groups
+// below create theirs; if today's time has passed, the seed moves to the next day.
 const TIMES: [number, number][] = [[16, 30], [19, 15], [21, 45]];
-const dayKeys = upcomingDays(5).map((d) => d.key);
+const dayKeys = upcomingDays(7).map((d) => d.key);
 const showtimes: Showtime[] = [];
-for (const [di, key] of dayKeys.entries()) for (const mv of movies) for (const th of theaters) for (const [h, m] of TIMES) {
-  showtimes.push({
-    id: `${mv.id}-${th.id}-${di}-${h}${m}`, movieId: mv.id, theaterId: th.id,
-    startsAt: nyWallTime(key, h, m).toISOString(),
-    format: mv.id === M(0) && th.id === 't2' ? 'IMAX' : 'Standard',
-    purchaseUrl: th.ticketUrl, soldOut: false,
-  });
+function showtimeAt(movieId: string, theaterId: string, startsAt: Date) {
+  const iso = startsAt.toISOString();
+  let st = showtimes.find((s) => s.movieId === movieId && s.theaterId === theaterId && s.startsAt === iso);
+  if (!st) {
+    st = {
+      id: `${movieId}-${theaterId}-${startsAt.getTime()}`, movieId, theaterId, startsAt: iso, format: 'Standard',
+      purchaseUrl: theaters.find((t) => t.id === theaterId)?.ticketUrl ?? null, soldOut: false,
+    };
+    showtimes.push(st);
+  }
+  return st.id;
 }
-// Pick a showtime for a group; prefer one that hasn't started so the demo always has live groups tonight.
 function slot(mv: string, th: string, day: number, timeIdx: number) {
   const [h, m] = TIMES[timeIdx];
-  const st = showtimes.find((s) => s.id === `${mv}-${th}-${day}-${h}${m}`)!;
-  if (new Date(st.startsAt) > new Date()) return st.id;
-  return showtimes.find((s) => s.movieId === mv && s.theaterId === th && new Date(s.startsAt) > new Date())!.id;
+  let at = nyWallTime(dayKeys[day], h, m);
+  if (at <= new Date()) at = nyWallTime(dayKeys[day + 1], h, m);
+  return showtimeAt(mv, th, at);
 }
 
 type Row = {
@@ -163,20 +167,14 @@ export const mockBackend: Backend = {
 
   async listMovies() { await wait(); return movies; },
   async listTheaters() { await wait(); return theaters; },
-  async listShowtimes(movieId) {
-    await wait();
-    return showtimes.filter((s) => s.movieId === movieId && new Date(s.startsAt) > new Date()).map((s) => {
-      const gs = groups.filter((g) => g.showtimeId === s.id && visible(g));
-      return { ...s, groupCount: gs.length, goingCount: gs.reduce((a, g) => a + approvedCount(g), 0) };
-    });
-  },
   async getShowtime(id) { await wait(); return showtimeDetail(id); },
 
-  async listGroups({ showtimeId, dayKey, excludeMine }) {
+  async listGroups({ showtimeId, movieId, dayKey, excludeMine }) {
     await wait();
     return groups
-      .filter((g) => g.visibility === 'public' && visible(g) && upcoming(g))
+      .filter((g) => visible(g) && upcoming(g))
       .filter((g) => !showtimeId || g.showtimeId === showtimeId)
+      .filter((g) => !movieId || showtimeDetail(g.showtimeId).movieId === movieId)
       .filter((g) => !dayKey || nyDayKey(showtimeDetail(g.showtimeId).startsAt) === dayKey)
       .filter((g) => !excludeMine || !myStatus(g))
       .map(toGroup)
@@ -196,10 +194,15 @@ export const mockBackend: Backend = {
   async createGroup(input: NewGroupInput) {
     await wait();
     requireAccount();
-    if (inGroupFor(input.showtimeId)) fail('already_in_group_for_showtime');
+    const at = new Date(input.startsAt);
+    if (at.getTime() < Date.now() + 5 * 60_000 || at.getTime() > Date.now() + 14 * 86_400_000) fail('invalid_time');
+    if (!movies.some((m) => m.id === input.movieId)) fail('movie_unavailable');
+    at.setSeconds(0, 0);
+    const showtimeId = showtimeAt(input.movieId, input.theaterId, at);
+    if (inGroupFor(showtimeId)) fail('already_in_group_for_showtime');
     const id = `g${Date.now()}`;
     groups.push({
-      id, showtimeId: input.showtimeId, hostId: ME, visibility: input.visibility, joinMode: input.joinMode,
+      id, showtimeId, hostId: ME, visibility: input.visibility, joinMode: input.joinMode,
       capacity: input.capacity, note: input.note.trim() || null,
       inviteCode: Math.random().toString(16).slice(2, 14),
       cancelled: false, members: [{ userId: ME, status: 'approved', seat: null, at: Date.now() }],

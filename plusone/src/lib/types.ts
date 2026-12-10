@@ -36,9 +36,6 @@ export type Showtime = {
   soldOut: boolean;
 };
 
-/** A showtime plus how many groups and people are going: what a showtime chip shows. */
-export type ShowtimeWithGroups = Showtime & { groupCount: number; goingCount: number };
-
 export type ShowtimeDetail = Showtime & { movie: Movie; theater: Theater };
 
 export type Person = {
@@ -88,8 +85,12 @@ export type Me = Person & {
   topMovieIds: string[];
 };
 
+/** The host picks the film, the AMC theater and the time they're going (checked on AMC). */
 export type NewGroupInput = {
-  showtimeId: string;
+  movieId: string;
+  theaterId: string;
+  /** ISO time; the New York wall-clock time the host entered. */
+  startsAt: string;
   capacity: number;
   joinMode: JoinMode;
   visibility: Visibility;

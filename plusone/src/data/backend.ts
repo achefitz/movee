@@ -1,26 +1,27 @@
 import type {
-  ContactMatch, Friend, FriendPlan, FriendState, Group, PhoneContact, Visibility, InvitePreview, Me, Message, Movie, NewGroupInput, ReportReason, ShowtimeDetail, ShowtimeWithGroups, Theater,
+  ContactMatch, Friend, FriendPlan, FriendState, Group, PhoneContact, Visibility, InvitePreview, Me, Message, Movie, NewGroupInput, ReportReason, ShowtimeDetail, Theater,
 } from '../lib/types';
 
 /**
  * Everything the screens need from the server. `supabaseBackend` is the real one;
  * `mockBackend` runs in memory so the app can be clicked through with no keys.
  */
+export type GroupFilter = { showtimeId?: string; movieId?: string; dayKey?: string; excludeMine?: boolean };
+
 export interface Backend {
   readonly kind: 'supabase' | 'mock';
 
   // Catalog
   listMovies(): Promise<Movie[]>;
   listTheaters(): Promise<Theater[]>;
-  /** Showtimes for one movie over the next few days, with group counts. */
-  listShowtimes(movieId: string): Promise<ShowtimeWithGroups[]>;
   getShowtime(id: string): Promise<ShowtimeDetail>;
 
   // Groups
-  /** Public groups for upcoming showtimes, optionally narrowed. Excludes ones you're in when `excludeMine`. */
-  listGroups(filter: { showtimeId?: string; dayKey?: string; excludeMine?: boolean }): Promise<Group[]>;
+  /** Upcoming groups you can see (public, yours, your friends'), optionally narrowed. Excludes ones you're in when `excludeMine`. */
+  listGroups(filter: GroupFilter): Promise<Group[]>;
   myGroups(): Promise<Group[]>;
   getGroup(id: string): Promise<Group>;
+  /** Creates the showtime if nobody has entered that film, theater and time yet. */
   createGroup(input: NewGroupInput): Promise<string>;
   joinGroup(id: string, inviteCode?: string): Promise<'approved' | 'pending'>;
   respondToRequest(groupId: string, userId: string, approve: boolean): Promise<void>;
@@ -70,6 +71,8 @@ export function friendlyError(e: unknown): string {
   const map: Record<string, string> = {
     verification_required: 'Sign up with your phone number first.',
     invalid_name: 'Enter your first name.',
+    invalid_time: 'Pick a time in the next two weeks.',
+    movie_unavailable: 'This film isn’t playing anymore.',
     group_full: 'This group just filled up.',
     group_not_found: 'This group is no longer available.',
     showtime_started: 'This showtime has already started.',

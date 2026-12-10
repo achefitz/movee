@@ -59,3 +59,27 @@ export function nyDayRange(dayKey: string): [string, string] {
   const next = new Date(Date.UTC(y, mo - 1, d + 1, 17));
   return [nyWallTime(dayKey, 0, 0).toISOString(), nyWallTime(nyDayKey(next), 0, 0).toISOString()];
 }
+
+/**
+ * A showtime typed by a person: "7:30pm", "7:30 PM", "19:30", "730p", "7". Without am/pm,
+ * 1–11 means pm (evening shows are the norm; type "am" for a morning show). Returns [hour, minute] or null.
+ */
+export function parseShowTime(raw: string): [number, number] | null {
+  const m = raw.trim().toLowerCase().replace(/\s+/g, '').replace(/\./g, '')
+    .match(/^(\d{1,2})(?::?(\d{2}))?(a|am|p|pm)?$/);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = m[2] ? Number(m[2]) : 0;
+  if (min > 59) return null;
+  const ap = m[3]?.[0];
+  if (ap) {
+    if (h < 1 || h > 12) return null;
+    if (ap === 'a') h = h === 12 ? 0 : h;
+    else h = h === 12 ? 12 : h + 12;
+  } else if (h >= 1 && h <= 11) {
+    h += 12;
+  } else if (h > 23) {
+    return null;
+  }
+  return [h, min];
+}

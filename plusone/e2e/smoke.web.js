@@ -18,13 +18,10 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   const card = await p.getByRole('button', { name: / going$/ }).first().getAttribute('aria-label');
   const title = card.split(',')[0];
   await p.getByRole('button', { name: title, exact: true }).first().click();
-  await p.getByText('Upper West Side', { exact: false }).filter({ visible: true }).first().waitFor();
+  await p.getByText('Going today').filter({ visible: true }).first().waitFor();
   await shot('2-movie');
-  // first hot chip on movie page
-  await p.getByRole('button', { name: /going ·/ }).first().click();
-  await p.getByText(/group(s)? going/).first().waitFor();
-  await shot('3-showtime');
-  await p.getByRole('button', { name: /’s group/ }).first().click();
+  // A group going today, listed by time and theater.
+  await p.getByRole('button', { name: /’s group/ }).filter({ visible: true }).first().click();
   await p.getByText('Who’s going ·', { exact: false }).filter({ visible: true }).first().waitFor();
   await shot('4-group-before');
   await p.getByRole('button', { name: 'Join group' }).click();
@@ -57,14 +54,15 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await shot('12-report-reasons');
   await p.getByText('Spam or selling something').filter({ visible: true }).first().click();
   await p.waitForTimeout(400);
-  // Start a group: go back to movie, pick a non-hot showtime
-  await p.getByRole('button', { name: 'Back' }).click();
-  await p.getByRole('button', { name: 'Showtimes' }).click();
-  await p.getByRole('button', { name: /Start a group$/ }).nth(3).click();
-  await p.getByText('No groups yet').filter({ visible: true }).first().waitFor();
-  await shot('13-showtime-empty');
-  await p.getByRole('button', { name: 'Start a group for this showtime' }).click();
+  // Start a group: back to the film, pick a day nobody's going, enter theater and time.
+  await p.getByRole('button', { name: 'Back' }).filter({ visible: true }).first().click();
+  await p.getByRole('button', { name: /^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d+$/ }).filter({ visible: true }).last().click();
+  await p.getByText('Nobody’s going', { exact: false }).filter({ visible: true }).first().waitFor();
+  await shot('13-movie-empty-day');
+  await p.getByRole('button', { name: 'Start a group' }).filter({ visible: true }).first().click();
   await p.getByText('Group size').filter({ visible: true }).first().waitFor();
+  await p.getByRole('radio', { name: 'AMC Kips Bay 15' }).click();
+  await p.getByLabel('Showtime').fill('7:30pm');
   await p.getByRole('button', { name: 'Up to 4' }).click();
   await shot('14-create');
   await p.getByLabel('Note for the group').fill('Meet at concessions 15 min early');

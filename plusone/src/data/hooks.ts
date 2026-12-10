@@ -1,12 +1,12 @@
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { backend } from './index';
+import type { GroupFilter } from './backend';
 import type { NewGroupInput, PhoneContact, ReportReason, Visibility } from '../lib/types';
 
 export const qk = {
   movies: ['movies'] as const,
   theaters: ['theaters'] as const,
-  showtimes: (movieId: string) => ['showtimes', movieId] as const,
   showtime: (id: string) => ['showtime', id] as const,
   groups: (f: object) => ['groups', f] as const,
   myGroups: ['groups', 'mine'] as const,
@@ -20,10 +20,8 @@ export const qk = {
 
 export const useMovies = () => useQuery({ queryKey: qk.movies, queryFn: () => backend.listMovies(), staleTime: 10 * 60_000 });
 export const useTheaters = () => useQuery({ queryKey: qk.theaters, queryFn: () => backend.listTheaters(), staleTime: 60 * 60_000 });
-export const useShowtimes = (movieId: string) =>
-  useQuery({ queryKey: qk.showtimes(movieId), queryFn: () => backend.listShowtimes(movieId) });
 export const useShowtime = (id: string) => useQuery({ queryKey: qk.showtime(id), queryFn: () => backend.getShowtime(id) });
-export const useGroups = (f: { showtimeId?: string; dayKey?: string; excludeMine?: boolean }) =>
+export const useGroups = (f: GroupFilter) =>
   useQuery({ queryKey: qk.groups(f), queryFn: () => backend.listGroups(f) });
 export const useMyGroups = () => useQuery({ queryKey: qk.myGroups, queryFn: () => backend.myGroups() });
 export const useGroup = (id: string) => useQuery({ queryKey: qk.group(id), queryFn: () => backend.getGroup(id) });
@@ -50,7 +48,6 @@ function useInvalidateGroups() {
   return () => Promise.all([
     qc.invalidateQueries({ queryKey: ['groups'] }),
     qc.invalidateQueries({ queryKey: ['group'] }),
-    qc.invalidateQueries({ queryKey: ['showtimes'] }),
     qc.invalidateQueries({ queryKey: ['messages'] }),
   ]);
 }

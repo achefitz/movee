@@ -62,7 +62,7 @@ select t('C preview invite', format($$select (member_count||'/'||capacity) from 
 set request.jwt.claim.sub = 'dddddddd-0000-0000-0000-000000000000';
 select t('D (blocked A) joins g2 with code (expect cannot_join)', format($$select join_group(%L,%L)::text$$, :'g2', :'code'));
 set role anon;
-select t('anon reads movies (expect 6)', $$select count(*)::text from movies$$);
+select t('anon reads movies (expect 18: 6 sample + 12 TMDB)', $$select count(*)::text from movies$$);
 select t('anon reads groups (expect denied or 0)', $$select count(*)::text from groups$$);
 
 -- ───────── Friends, contact matching, friends-first private groups (0002) ─────────
@@ -123,3 +123,28 @@ set request.jwt.claim.sub = '88888888-0000-0000-0000-000000000000';
 select t('H with a name but unconfirmed phone creates group (expect verification_required)', format($$select create_group(%L,2,'open','public','')::text$$, :'s4'));
 set role anon;
 select t('anon set_my_name (expect permission denied)', $$select set_my_name('x')::text$$);
+
+-- ───────── Host-entered showtimes (0004) ─────────
+reset role;
+select id as mv from movies where provider_id = 'tmdb-969681' \gset
+select id as mv_old from movies where provider_id = 'tmdb-1300968' \gset
+update movies set in_theaters = false where id = :'mv_old';
+select id as th from theaters where provider_id = 'amc-lincoln-square-13' \gset
+select (((now() at time zone 'America/New_York')::date + 2 + time '19:30') at time zone 'America/New_York') as slot \gset
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000000';
+select t('A starts a group at a time they entered', format($$select (create_group_at(%L, %L, %L, 4, 'open', 'private', 'Lobby at 7:15') is not null)::text$$, :'mv', :'th', :'slot'));
+select t('showtime created by host (expect host 1)', format($$select source || ' ' || count(*) from showtimes where movie_id=%L and theater_id=%L and starts_at=%L group by source$$, :'mv', :'th', :'slot'));
+select t('A again for the same slot (expect already_in_group)', format($$select create_group_at(%L, %L, %L, 4, 'open', 'public', '')::text$$, :'mv', :'th', :'slot'));
+select t('A in the past (expect invalid_time)', format($$select create_group_at(%L, %L, now() - interval '1 hour', 4, 'open', 'public', '')::text$$, :'mv', :'th'));
+select t('A a month out (expect invalid_time)', format($$select create_group_at(%L, %L, now() + interval '30 days', 4, 'open', 'public', '')::text$$, :'mv', :'th'));
+select t('A a film no longer playing (expect movie_unavailable)', format($$select create_group_at(%L, %L, %L, 4, 'open', 'public', '')::text$$, :'mv_old', :'th', :'slot'));
+select t('A inserts a showtime directly (expect RLS violation)', format($$insert into showtimes (movie_id, theater_id, starts_at) values (%L, %L, now() + interval '1 day') returning 1$$, :'mv', :'th'));
+set request.jwt.claim.sub = 'dddddddd-0000-0000-0000-000000000000';
+select t('D picks the same film, theater and time', format($$select (create_group_at(%L, %L, %L, 4, 'open', 'public', '') is not null)::text$$, :'mv', :'th', :'slot'));
+select t('one shared showtime for that slot (expect 1)', format($$select count(*)::text from showtimes where movie_id=%L and theater_id=%L and starts_at=%L$$, :'mv', :'th', :'slot'));
+reset role;
+select 'groups on that showtime (expect 2): ' || count(*) from groups g join showtimes s on s.id = g.showtime_id where s.movie_id = :'mv' and s.theater_id = :'th' and s.starts_at = :'slot';
+set role authenticated;
+set request.jwt.claim.sub = '88888888-0000-0000-0000-000000000000';
+select t('H without an account (expect verification_required)', format($$select create_group_at(%L, %L, %L, 4, 'open', 'public', '')::text$$, :'mv', :'th', :'slot'));

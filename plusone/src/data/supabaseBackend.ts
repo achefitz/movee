@@ -73,41 +73,24 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     kind: 'supabase',
 
     async listMovies() {
-      // Only films with an upcoming showtime.
-      const rows = must(await sb.from('movies').select(`${MOVIE}, showtimes!inner(id)`)
-        .gt('showtimes.starts_at', new Date().toISOString()).limit(1, { referencedTable: 'showtimes' }).order('title'));
-      return rows.map(movie);
+      // TMDB's now-playing list (supabase/movies.sql), in the order it was loaded: most popular first.
+      return must(await sb.from('movies').select(MOVIE).eq('in_theaters', true)
+        .order('rank', { nullsFirst: false }).order('title')).map(movie);
     },
     async listTheaters() {
       return must(await sb.from('theaters').select(THEATER).order('name')).map(theater);
-    },
-    async listShowtimes(movieId) {
-      const now = new Date();
-      const rows = must(await sb.from('showtimes')
-        .select('id, movie_id, theater_id, starts_at, format, purchase_url, is_sold_out, groups(id, cancelled_at, group_members(status))')
-        .eq('movie_id', movieId)
-        .gt('starts_at', now.toISOString())
-        .lt('starts_at', new Date(now.getTime() + 6 * 86_400_000).toISOString())
-        .order('starts_at'));
-      return rows.map((r: any) => {
-        const live = (r.groups as any[]).filter((g) => !g.cancelled_at);
-        return {
-          id: r.id, movieId: r.movie_id, theaterId: r.theater_id, startsAt: r.starts_at, format: r.format,
-          purchaseUrl: r.purchase_url, soldOut: r.is_sold_out,
-          groupCount: live.length,
-          goingCount: live.reduce((n, g) => n + (g.group_members as any[]).filter((m) => m.status === 'approved').length, 0),
-        };
-      });
     },
     async getShowtime(id) {
       return showtime(must(await sb.from('showtimes').select(SHOWTIME).eq('id', id).single()));
     },
 
-    async listGroups({ showtimeId, dayKey, excludeMine }) {
+    async listGroups({ showtimeId, movieId, dayKey, excludeMine }) {
       const me = await uid();
-      let q = sb.from('groups').select(GROUP).is('cancelled_at', null).eq('visibility', 'public')
+      // RLS already limits this to groups you may see: public ones, yours, your friends' private ones.
+      let q = sb.from('groups').select(GROUP).is('cancelled_at', null)
         .gt('showtime.starts_at', new Date().toISOString());
       if (showtimeId) q = q.eq('showtime_id', showtimeId);
+      if (movieId) q = q.eq('showtime.movie_id', movieId);
       if (dayKey) {
         const [from, to] = nyDayRange(dayKey);
         q = q.gte('showtime.starts_at', from).lt('showtime.starts_at', to);
@@ -133,9 +116,9 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       return g;
     },
     async createGroup(i) {
-      return must(await sb.rpc('create_group', {
-        p_showtime_id: i.showtimeId, p_capacity: i.capacity, p_join_mode: i.joinMode,
-        p_visibility: i.visibility, p_note: i.note,
+      return must(await sb.rpc('create_group_at', {
+        p_movie_id: i.movieId, p_theater_id: i.theaterId, p_starts_at: i.startsAt, p_capacity: i.capacity,
+        p_join_mode: i.joinMode, p_visibility: i.visibility, p_note: i.note,
       })) as string;
     },
     async joinGroup(id, inviteCode) {
