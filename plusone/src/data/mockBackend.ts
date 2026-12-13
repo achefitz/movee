@@ -34,6 +34,10 @@ const theaters: Theater[] = [
   { id: 't2', name: 'AMC Empire 25', neighborhood: 'Times Square · 1.9 mi', ticketUrl: amc('amc-empire-25') },
   { id: 't3', name: 'AMC 34th Street 14', neighborhood: 'Herald Square · 2.4 mi', ticketUrl: amc('amc-34th-street-14') },
   { id: 't4', name: 'AMC Kips Bay 15', neighborhood: 'Kips Bay · 3.1 mi', ticketUrl: amc('amc-kips-bay-15') },
+  { id: 't5', name: 'AMC 84th Street 6', neighborhood: 'Upper West Side · 0.6 mi', ticketUrl: amc('amc-84th-street-6') },
+  { id: 't6', name: 'AMC 19th St. East 6', neighborhood: 'Flatiron · 3.3 mi', ticketUrl: amc('amc-19th-st-east-6') },
+  { id: 't7', name: 'AMC Village 7', neighborhood: 'East Village · 3.9 mi', ticketUrl: amc('amc-village-7') },
+  { id: 't8', name: 'AMC Magic Johnson Harlem 9', neighborhood: 'Harlem · 2.8 mi', ticketUrl: amc('amc-magic-johnson-harlem-9') },
 ];
 
 const person = (id: string, first: string, last: string, avatarColor: string, moviesSeen: number): Person =>
@@ -60,22 +64,42 @@ const friendLinks = new Map<string, string>([['lena-demo-link', 'lena'], ['theo-
 export const DEMO_FRIEND_LINK = 'lena-demo-link';
 const randomCode = () => Math.random().toString(36).slice(2, 14);
 
-// Showtimes exist only where a host entered one (there's no showtime feed yet). Seeded groups
-// below create theirs; if today's time has passed, the seed moves to the next day.
+// Sample AMC showtimes (the real app loads them from Google via SerpApi). Every film plays at every
+// theater at the three seeded-group times plus a few more picked from POOL. Seeded groups below use
+// them; if today's time has passed, the seed moves to the next day.
 const TIMES: [number, number][] = [[16, 30], [19, 15], [21, 45]];
 const dayKeys = upcomingDays(7).map((d) => d.key);
 const showtimes: Showtime[] = [];
-function showtimeAt(movieId: string, theaterId: string, startsAt: Date) {
+function showtimeAt(movieId: string, theaterId: string, startsAt: Date, format = 'Standard') {
   const iso = startsAt.toISOString();
   let st = showtimes.find((s) => s.movieId === movieId && s.theaterId === theaterId && s.startsAt === iso);
   if (!st) {
     st = {
-      id: `${movieId}-${theaterId}-${startsAt.getTime()}`, movieId, theaterId, startsAt: iso, format: 'Standard',
+      id: `${movieId}-${theaterId}-${startsAt.getTime()}`, movieId, theaterId, startsAt: iso, format,
       purchaseUrl: theaters.find((t) => t.id === theaterId)?.ticketUrl ?? null, soldOut: false,
     };
     showtimes.push(st);
   }
   return st.id;
+}
+const POOL: [number, number][] = [[10, 30], [11, 45], [13, 15], [14, 40], [15, 50], [17, 20], [18, 10], [20, 5], [20, 40], [22, 30]];
+const hash = (str: string) => [...str].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+const sampled = new Set<string>();
+function sampleShowtimes(movieId: string) {
+  if (sampled.has(movieId)) return;
+  sampled.add(movieId);
+  for (const t of theaters) {
+    const h = hash(movieId + t.id);
+    const extra = POOL.filter((_, i) => (h >> i) & 1).slice(0, 4);
+    dayKeys.forEach((day) => {
+      for (const [hh, mm] of [...TIMES, ...extra]) {
+        const at = nyWallTime(day, hh, mm);
+        // The big theaters show some films in IMAX or Dolby.
+        const format = (t.id === 't1' || t.id === 't2') && (h + hh) % 5 === 0 ? (t.id === 't1' ? 'IMAX' : 'Dolby Cinema') : 'Standard';
+        showtimeAt(movieId, t.id, at, format);
+      }
+    });
+  }
 }
 function slot(mv: string, th: string, day: number, timeIdx: number) {
   const [h, m] = TIMES[timeIdx];
@@ -157,6 +181,13 @@ export const mockBackend: Backend = {
   async listMovies() { await wait(); return movies; },
   async listTheaters() { await wait(); return theaters; },
   async getShowtime(id) { await wait(); return showtimeDetail(id); },
+  async listShowtimes(movieId) {
+    await wait();
+    sampleShowtimes(movieId);
+    const soon = Date.now() + 5 * 60_000;
+    return showtimes.filter((s) => s.movieId === movieId && Date.parse(s.startsAt) > soon)
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  },
 
   async listGroups({ showtimeId, movieId, dayKey, excludeMine }) {
     await wait();

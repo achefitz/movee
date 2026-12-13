@@ -171,3 +171,12 @@ set role anon;
 select t('anon previews G new link (expect 1)', format($$select count(*)::text from preview_friend_link(%L)$$, :'gcode2'));
 select t('anon adds by link (expect permission denied)', format($$select add_friend_by_link(%L)$$, :'gcode2'));
 select t('anon my_friend_code (expect permission denied)', $$select my_friend_code()$$);
+-- Real showtimes (0006): only the sync function (service role) prunes, and times with a group stay.
+select t('anon prunes showtimes (expect permission denied)', format($$select prune_provider_showtimes(%L, '{}', now(), now() + interval '30 days')::text$$, (select theater_id from showtimes where id = :'s1')));
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000000';
+select t('A prunes showtimes (expect permission denied)', format($$select prune_provider_showtimes(%L, '{}', now(), now() + interval '30 days')::text$$, (select theater_id from showtimes where id = :'s1')));
+select t('A reads showtime_syncs (expect 0)', $$select count(*)::text from showtime_syncs$$);
+set role service_role;
+select t('service prunes s1 theater (expect >0)', format($$select (prune_provider_showtimes(%L, '{}', now(), now() + interval '30 days') > 0)::text$$, (select theater_id from showtimes where id = :'s1')));
+select t('s1 has a group, so it stays (expect 1)', format($$select count(*)::text from showtimes where id = %L$$, :'s1'));

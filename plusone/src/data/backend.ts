@@ -1,5 +1,5 @@
 import type {
-  Friend, FriendLinkPreview, FriendPlan, FriendState, Group, Visibility, InvitePreview, Me, Message, Movie, NewGroupInput, ReportReason, ShowtimeDetail, Theater,
+  Friend, FriendLinkPreview, FriendPlan, FriendState, Group, Visibility, InvitePreview, Me, Message, Movie, NewGroupInput, ReportReason, Showtime, ShowtimeDetail, Theater,
 } from '../lib/types';
 
 /**
@@ -15,6 +15,8 @@ export interface Backend {
   listMovies(): Promise<Movie[]>;
   listTheaters(): Promise<Theater[]>;
   getShowtime(id: string): Promise<ShowtimeDetail>;
+  /** AMC's upcoming showtimes for a film at every theater (from the daily sync), soonest first. */
+  listShowtimes(movieId: string): Promise<Showtime[]>;
 
   // Groups
   /** Upcoming groups you can see (public, yours, your friends'), optionally narrowed. Excludes ones you're in when `excludeMine`. */

@@ -1,0 +1,184 @@
+{
+ "note": "Trimmed from a real SerpApi result for \"AMC Lincoln Square 13 showtimes\", searched at created_at (UTC).",
+ "created_at": "2026-12-13 04:39:30 UTC",
+ "showtimes": [
+  {
+   "day": "Tomorrow",
+   "movies": [
+    {
+     "name": "The Debut",
+     "showing": [
+      {
+       "time": [
+        "9:00am",
+        "10:30am",
+        "12:00pm",
+        "1:30pm",
+        "3:00pm",
+        "4:30pm",
+        "6:00pm",
+        "7:30pm",
+        "8:00pm",
+        "9:00pm",
+        "10:30pm"
+       ],
+       "type": "Standard"
+      },
+      {
+       "time": [
+        "10:00am",
+        "1:00pm",
+        "4:00pm",
+        "10:00pm"
+       ],
+       "type": "Dolby Cinema"
+      }
+     ]
+    },
+    {
+     "name": "Mars Attacks!",
+     "showing": [
+      {
+       "time": [
+        "7:00pm"
+       ],
+       "type": "Dolby Cinema"
+      }
+     ]
+    },
+    {
+     "name": "Project Hail Mary 70MM",
+     "showing": [
+      {
+       "time": [
+        "10:30am",
+        "2:30pm",
+        "6:30pm",
+        "10:30pm"
+       ],
+       "type": "(70mm)"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "day": "Mon",
+   "movies": [
+    {
+     "name": "The Debut",
+     "showing": [
+      {
+       "time": [
+        "11:00am",
+        "12:00pm",
+        "2:00pm",
+        "3:00pm",
+        "5:00pm",
+        "6:00pm",
+        "8:00pm",
+        "9:00pm",
+        "10:45pm"
+       ],
+       "type": "Standard"
+      },
+      {
+       "time": [
+        "10:00am",
+        "1:00pm",
+        "4:00pm",
+        "7:00pm",
+        "10:00pm"
+       ],
+       "type": "Dolby Cinema"
+      }
+     ]
+    },
+    {
+     "name": "Dune: Part Three - The IMAX 70mm Experience",
+     "showing": [
+      {
+       "time": [
+        "6:00pm"
+       ],
+       "type": "IMAX (70mm)"
+      }
+     ]
+    },
+    {
+     "name": "Project Hail Mary 70MM",
+     "showing": [
+      {
+       "time": [
+        "10:30am",
+        "2:30pm",
+        "6:30pm",
+        "10:30pm"
+       ],
+       "type": "(70mm)"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "day": "Tue",
+   "movies": [
+    {
+     "name": "The Debut",
+     "showing": [
+      {
+       "time": [
+        "10:00am",
+        "11:00am",
+        "1:00pm",
+        "2:00pm",
+        "4:00pm",
+        "5:00pm",
+        "6:00pm",
+        "7:00pm",
+        "8:00pm",
+        "9:00pm",
+        "10:00pm",
+        "10:45pm"
+       ],
+       "type": "Standard"
+      },
+      {
+       "time": [
+        "12:00pm",
+        "3:00pm"
+       ],
+       "type": "Dolby Cinema"
+      }
+     ]
+    },
+    {
+     "name": "Dune: Part Three - The IMAX 70mm Experience",
+     "showing": [
+      {
+       "time": [
+        "9:45pm"
+       ],
+       "type": "IMAX (70mm)"
+      }
+     ]
+    },
+    {
+     "name": "Project Hail Mary 70MM",
+     "showing": [
+      {
+       "time": [
+        "10:30am",
+        "2:30pm",
+        "6:30pm",
+        "10:30pm"
+       ],
+       "type": "(70mm)"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

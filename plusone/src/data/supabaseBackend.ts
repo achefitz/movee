@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { AppState, Platform } from 'react-native';
 import type { Backend } from './backend';
 import type {
-  Friend, FriendPlan, FriendState, Group, Me, Member, MemberStatus, Message, Movie, Person, ShowtimeDetail, Theater,
+  Friend, FriendPlan, FriendState, Group, Me, Member, MemberStatus, Message, Movie, Person, Showtime, ShowtimeDetail, Theater,
 } from '../lib/types';
 import { nyDayRange } from '../lib/time';
 
@@ -81,6 +81,16 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     },
     async getShowtime(id) {
       return showtime(must(await sb.from('showtimes').select(SHOWTIME).eq('id', id).single()));
+    },
+    async listShowtimes(movieId) {
+      // Times from the sync-showtimes function (source 'provider'), not ones hosts typed.
+      const soon = new Date(Date.now() + 5 * 60_000).toISOString();
+      return must(await sb.from('showtimes').select('id, movie_id, theater_id, starts_at, format, purchase_url, is_sold_out')
+        .eq('movie_id', movieId).eq('source', 'provider').gt('starts_at', soon).order('starts_at').limit(1000))
+        .map((r: any): Showtime => ({
+          id: r.id, movieId: r.movie_id, theaterId: r.theater_id, startsAt: r.starts_at, format: r.format,
+          purchaseUrl: r.purchase_url, soldOut: r.is_sold_out,
+        }));
     },
 
     async listGroups({ showtimeId, movieId, dayKey, excludeMine }) {

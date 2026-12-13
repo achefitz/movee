@@ -5,19 +5,20 @@ import { Screen } from '../../components/Screen';
 import { useToast } from '../../components/Toast';
 import { BackButton, Button, ErrorView, Field, H1, Loading, Note, Seg, Sub } from '../../components/ui';
 import { friendlyError } from '../../data';
-import { useCreateGroup, useMovies, useTheaters } from '../../data/hooks';
+import { useCreateGroup, useMovies, useShowtimes, useTheaters } from '../../data/hooks';
 import { color, font } from '../../lib/theme';
-import { nyWallTime, parseShowTime, upcomingDays, whenLabel } from '../../lib/time';
+import { nyDayKey, nyWallTime, parseShowTime, showTime, upcomingDays, whenLabel } from '../../lib/time';
 import type { JoinMode, Visibility } from '../../lib/types';
 
 /**
- * Start a group: the host picks the AMC theater, day and time they're going (checked on AMC),
- * then size, who can find it, who can join, and a note.
+ * Start a group: the host picks the AMC theater, day and time they're going (tapping one of AMC's
+ * times, or typing one that isn't listed), then size, who can find it, who can join, and a note.
  */
 export default function NewGroupScreen() {
   const params = useLocalSearchParams<{ movieId: string; day?: string; theaterId?: string; time?: string }>();
   const movie = useMovies().data?.find((m) => m.id === params.movieId);
   const theaters = useTheaters();
+  const times = useShowtimes(params.movieId);
   const create = useCreateGroup();
   const toast = useToast();
   const days = upcomingDays(7);
@@ -38,6 +39,12 @@ export default function NewGroupScreen() {
   const startsAt = hm ? nyWallTime(day, hm[0], hm[1]) : null;
   const past = !!startsAt && startsAt.getTime() < Date.now() + 5 * 60_000;
   const ready = !!theater && !!startsAt && !past;
+
+  // AMC's listed times for the chosen day, per theater (empty until the sync has run).
+  const onDay = (times.data ?? []).filter((t) => nyDayKey(t.startsAt) === day);
+  const countAt = (id: string) => onDay.filter((t) => t.theaterId === id).length;
+  const listed = theater ? onDay.filter((t) => t.theaterId === theater.id) : [];
+  const picked = startsAt?.toISOString();
 
   const submit = () => {
     if (!theater) return toast('Pick a theater');
@@ -67,7 +74,7 @@ export default function NewGroupScreen() {
               <View style={[s.radio, on && s.radioOn]} />
               <View style={{ flex: 1 }}>
                 <Text style={s.thName}>{t.name}</Text>
-                <Text style={s.thSub}>{t.neighborhood}</Text>
+                <Text style={s.thSub}>{t.neighborhood}{countAt(t.id) ? ` · ${countAt(t.id)} ${countAt(t.id) === 1 ? 'time' : 'times'}` : ''}</Text>
               </View>
             </Pressable>
           );
@@ -80,10 +87,29 @@ export default function NewGroupScreen() {
       </Field>
 
       <Field label="Showtime">
+        {listed.length > 0 && (
+          <View style={s.times}>
+            {listed.map((t) => {
+              const on = t.startsAt === picked;
+              return (
+                <Pressable key={t.id} accessibilityRole="radio" accessibilityState={{ checked: on }}
+                  accessibilityLabel={`${showTime(t.startsAt)}${t.format !== 'Standard' ? ` ${t.format}` : ''}`}
+                  onPress={() => setTime(showTime(t.startsAt))} style={[s.time, on && s.timeOn]}>
+                  <Text style={[s.timeText, on && s.timeTextOn]}>{showTime(t.startsAt)}</Text>
+                  {t.format !== 'Standard' && <Text style={[s.timeFmt, on && s.timeTextOn]} numberOfLines={1}>{t.format}</Text>}
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+        {theater && !times.isPending && listed.length === 0 && (
+          <Text style={[s.hint, { marginTop: 0, marginBottom: 8 }]}>No AMC times listed for this day here yet. Type the time from AMC.</Text>
+        )}
+        {listed.length > 0 && <Text style={[s.hint, { marginTop: 0, marginBottom: 6 }]}>Not listed? Type it:</Text>}
         <TextInput value={time} onChangeText={setTime} placeholder="7:30pm" placeholderTextColor={color.mute}
           style={s.input} accessibilityLabel="Showtime" autoCapitalize="none" autoCorrect={false} maxLength={8} />
         <Text style={[s.hint, (past || (time.trim() && !hm)) && { color: color.acc }]}>
-          {!time.trim() ? 'The time on AMC for this film at your theater.'
+          {!time.trim() ? (theater ? (listed.length ? 'Tap a time above.' : 'The time on AMC for this film at your theater.') : 'Pick a theater to see its times.')
             : !hm ? 'Use a time like 7:30pm'
             : past ? 'That showtime has already started.'
             : `${whenLabel(startsAt!.toISOString())}${theater ? ` · ${theater.name}` : ''}`}
@@ -143,5 +169,14 @@ const s = StyleSheet.create({
   thName: { color: color.ink, fontFamily: font.semibold, fontSize: 15 },
   thSub: { color: color.mute, fontFamily: font.regular, fontSize: 13 },
   hint: { color: color.mute, fontFamily: font.regular, fontSize: 13, marginTop: 6 },
+  times: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
+  time: {
+    minWidth: 76, alignItems: 'center', borderWidth: 1, borderColor: color.line, borderRadius: 10,
+    paddingVertical: 8, paddingHorizontal: 10, backgroundColor: color.field,
+  },
+  timeOn: { borderColor: color.acc, backgroundColor: color.acc },
+  timeText: { color: color.ink, fontFamily: font.semibold, fontSize: 15 },
+  timeFmt: { color: color.mute, fontFamily: font.regular, fontSize: 11, marginTop: 1, maxWidth: 110 },
+  timeTextOn: { color: color.accInk },
   link: { color: color.ink, fontFamily: font.semibold, fontSize: 14, marginTop: 8, textDecorationLine: 'underline' },
 });

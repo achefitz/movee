@@ -8,6 +8,7 @@ export const qk = {
   movies: ['movies'] as const,
   theaters: ['theaters'] as const,
   showtime: (id: string) => ['showtime', id] as const,
+  showtimes: (movieId: string) => ['showtimes', movieId] as const,
   groups: (f: object) => ['groups', f] as const,
   myGroups: ['groups', 'mine'] as const,
   group: (id: string) => ['group', id] as const,
@@ -20,6 +21,9 @@ export const qk = {
 
 export const useMovies = () => useQuery({ queryKey: qk.movies, queryFn: () => backend.listMovies(), staleTime: 10 * 60_000 });
 export const useTheaters = () => useQuery({ queryKey: qk.theaters, queryFn: () => backend.listTheaters(), staleTime: 60 * 60_000 });
+/** AMC's upcoming times for a film; refreshed by the sync every other day, so cache it a while. */
+export const useShowtimes = (movieId: string) =>
+  useQuery({ queryKey: qk.showtimes(movieId), queryFn: () => backend.listShowtimes(movieId), staleTime: 15 * 60_000, enabled: !!movieId });
 export const useShowtime = (id: string) => useQuery({ queryKey: qk.showtime(id), queryFn: () => backend.getShowtime(id) });
 export const useGroups = (f: GroupFilter) =>
   useQuery({ queryKey: qk.groups(f), queryFn: () => backend.listGroups(f) });

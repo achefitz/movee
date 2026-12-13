@@ -60,7 +60,7 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await shot('12-report-reasons');
   await p.getByText('Spam or selling something').filter({ visible: true }).first().click();
   await p.waitForTimeout(400);
-  // Start a group: back to the film, pick a day nobody's going, enter theater and time.
+  // Start a group: back to the film, pick a day nobody's going, pick theater and time.
   await p.getByRole('button', { name: 'Back' }).filter({ visible: true }).first().click();
   await p.getByRole('button', { name: /^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d+$/ }).filter({ visible: true }).last().click();
   await p.getByText('Nobody’s going', { exact: false }).filter({ visible: true }).first().waitFor();
@@ -68,7 +68,9 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await p.getByRole('button', { name: 'Start a group' }).filter({ visible: true }).first().click();
   await p.getByText('Group size').filter({ visible: true }).first().waitFor();
   await p.getByRole('radio', { name: 'AMC Kips Bay 15' }).click();
-  await p.getByLabel('Showtime').fill('7:30pm');
+  // AMC's times for that theater and day are buttons (sample times in the demo); typing still works.
+  await p.getByRole('radio', { name: /^\d{1,2}:\d{2}(am|pm)/ }).filter({ visible: true }).nth(1).click();
+  if (!(await p.getByLabel('Showtime').inputValue())) throw new Error('tapping a time did not fill the showtime');
   await p.getByRole('button', { name: 'Up to 4' }).click();
   await shot('14-create');
   await p.getByLabel('Note for the group').fill('Meet at concessions 15 min early');
