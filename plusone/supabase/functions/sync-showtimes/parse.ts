@@ -81,6 +81,9 @@ const SUFFIXES: [RegExp, string][] = [
   [/\s*\(?\b70\s?mm\)?$/i, '70mm'],
   [/\s*\(?\b35\s?mm\)?$/i, '35mm'],
   [/\s*\(?\bin imax\)?$/i, 'IMAX'],
+  [/\s*\(imax\)$/i, 'IMAX'],
+  // "25 Anniversary", "80th Anniversary": a re-release of the same film, no special format.
+  [/\s*[-–:]?\s*\(?\d+(st|nd|rd|th)?\s+anniversary(\s+(edition|re-?release))?\)?$/i, ''],
   [/\s*\(?\b3d\)?$/i, '3D'],
 ];
 
@@ -91,7 +94,7 @@ export function splitTitle(name: string): { title: string; extra: string | null 
   for (const [re, label] of SUFFIXES) {
     if (re.test(title)) {
       title = title.replace(re, '').trim();
-      extra = label;
+      extra = label || null;
       break;
     }
   }

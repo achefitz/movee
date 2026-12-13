@@ -32,6 +32,8 @@ showtimes through [SerpApi](https://serpapi.com/showtimes-results) (one search r
 matches each film to TMDB (adding films that aren't loaded yet, with posters), and saves the times with
 their format (IMAX, Dolby Cinema, 70mm…). It runs every other day: 8 theaters × 15 runs ≈ 120 searches a
 month, inside SerpApi's free 250. Times AMC drops are removed unless a group is already on them.
+After a clean run the film list follows the showtimes (`refresh_movie_list()`): films playing at our
+AMCs are listed, most showtimes first, and films with no upcoming times drop off unless a group is going.
 
 When someone starts a group, they pick the theater and day, then **tap one of AMC's times**. If a time
 isn't listed (a film Google doesn't show, or the sync hasn't run), they can still type it ("7:30pm",
@@ -60,7 +62,7 @@ To use Supabase, copy `.env.example` to `.env` and fill in the project URL and a
 
 ## Supabase setup
 
-1. `supabase db push` applies `supabase/migrations/` (`0001_init.sql` … `0006_provider_showtimes.sql`).
+1. `supabase db push` applies `supabase/migrations/` (`0001_init.sql` … `0007_movie_list_from_showtimes.sql`).
 2. Load `supabase/seed.sql` (8 Manhattan AMC theaters; safe to run again) and `supabase/movies.sql` (the films now playing).
    To refresh the films: `node scripts/fetch-tmdb.mjs`, then `node scripts/movies-sql.mjs`, then run the
    new `movies.sql` again. Films that dropped off the list are hidden, not deleted.
@@ -131,10 +133,10 @@ npm run typecheck
 PGURL=postgres://postgres@localhost:5432 npm run test:db
 ```
 
-`test:db` runs 96 schema and RLS checks on a plain local Postgres, using a stub of Supabase's `auth` schema.
+`test:db` runs 100 schema and RLS checks on a plain local Postgres, using a stub of Supabase's `auth` schema.
 It covers the account gate (signed in with a name), capacity, private invite codes, approvals, seat format, blocking, reports,
 host handoff, friend requests, friend links (reset, blocked, signed out), friends seeing and joining private groups, invites, and
-switching a group between private and public, and pruning synced showtimes.
+switching a group between private and public, pruning synced showtimes, and the film list following them.
 
 ```bash
 npm run test:sync

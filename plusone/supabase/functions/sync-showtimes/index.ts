@@ -75,7 +75,6 @@ Deno.serve(async (req) => {
     };
 
     const report: Record<string, unknown> = {};
-    const shown = new Set<string>();
     for (const t of theaters) {
       const fetchedAt = new Date();
       try {
@@ -85,7 +84,6 @@ Deno.serve(async (req) => {
         for (const p of parsed) {
           const movieId = await movieFor(p.title);
           if (!movieId) continue;
-          shown.add(movieId);
           const startsAt = p.startsAt.toISOString();
           const key = `${movieId} ${startsAt}`;
           const prev = slots.get(key);
@@ -119,10 +117,12 @@ Deno.serve(async (req) => {
       }
     }
 
-    // Films playing at one of our theaters can be picked; keep the TMDB list's order for the rest.
-    if (shown.size) must(await admin.from('movies').update({ in_theaters: true }).in('id', [...shown]));
+    // The film list follows the showtimes (most showtimes first). Only after a clean run, so a
+    // failed search never hides films.
+    const failed = Object.values(report).some((v) => typeof v === 'string');
+    const listed = failed ? null : must(await admin.rpc('refresh_movie_list'));
 
-    return Response.json({ theaters: report, unmatched: [...unmatched.values()] });
+    return Response.json({ theaters: report, unmatched: [...unmatched.values()], films_listed: listed });
   } catch (e) {
     return new Response(e instanceof Error ? e.message : String(e), { status: 500 });
   }

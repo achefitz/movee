@@ -28,6 +28,9 @@ test('special presentations become formats on the same film', () => {
   assert.deepEqual(splitTitle('Project Hail Mary 70MM'), { title: 'Project Hail Mary', extra: '70mm' });
   assert.deepEqual(splitTitle('Dune: Part Three - The IMAX 70mm Experience'), { title: 'Dune: Part Three', extra: 'IMAX 70mm' });
   assert.deepEqual(splitTitle('Mars Attacks!'), { title: 'Mars Attacks!', extra: null });
+  assert.deepEqual(splitTitle('The Odyssey (IMAX)'), { title: 'The Odyssey', extra: 'IMAX' });
+  assert.deepEqual(splitTitle('Moulin Rouge! 25 Anniversary'), { title: 'Moulin Rouge!', extra: null });
+  assert.deepEqual(splitTitle("It's a Wonderful Life 80th Anniversary"), { title: "It's a Wonderful Life", extra: null });
   assert.equal(formatLabel('(70mm)', '70mm'), '70mm');
   assert.equal(formatLabel('IMAX (70mm)', 'IMAX 70mm'), 'IMAX 70mm');
   assert.equal(formatLabel('Standard', '70mm'), '70mm');
@@ -59,6 +62,16 @@ test('matching names to TMDB', () => {
     { id: 2, title: 'The Cat in the Hat', release_date: '2026-11-06', popularity: 40 },
   ];
   assert.equal(pickMatch('The Cat in the Hat', cat, now)?.id, 2);
+  const moulin = [
+    { id: 824, title: 'Moulin Rouge!', release_date: '2001-05-18', popularity: 12 },
+    { id: 9001, title: 'Moulin Rouge', release_date: '2026-03-01', popularity: 0.4 },
+  ];
+  assert.equal(pickMatch('Moulin Rouge!', moulin, now)?.id, 824);
+  const blackBall = [
+    { id: 326182, title: 'The Black Ball', original_title: 'La boule noire', release_date: '2015-02-17', popularity: 0.5 },
+    { id: 1422041, title: 'LA BOLA NEGRA', original_title: 'La bola negra', release_date: '2026-10-16', popularity: 38.5 },
+  ];
+  assert.equal(pickMatch('The Black Ball', blackBall, now)?.id, 1422041);
   // A classic back in theaters still matches its only film.
   assert.equal(pickMatch('Mars Attacks!', [{ id: 75, title: 'Mars Attacks!', release_date: '1996-12-13', popularity: 5 }], now)?.id, 75);
   // Unrelated results don't.

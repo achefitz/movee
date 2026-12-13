@@ -180,3 +180,10 @@ select t('A reads showtime_syncs (expect 0)', $$select count(*)::text from showt
 set role service_role;
 select t('service prunes s1 theater (expect >0)', format($$select (prune_provider_showtimes(%L, '{}', now(), now() + interval '30 days') > 0)::text$$, (select theater_id from showtimes where id = :'s1')));
 select t('s1 has a group, so it stays (expect 1)', format($$select count(*)::text from showtimes where id = %L$$, :'s1'));
+set role authenticated;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000000';
+select t('A refreshes the film list (expect permission denied)', $$select refresh_movie_list()::text$$);
+set role service_role;
+select t('service refreshes the film list (expect >0)', $$select (refresh_movie_list() > 0)::text$$);
+select t('films without showtimes or groups drop off (expect 0)', $$select count(*)::text from movies m where in_theaters and not exists (select 1 from showtimes s where s.movie_id = m.id and s.starts_at > now())$$);
+select t('the busiest film is ranked first (expect true)', $$select (rank = 1)::text from movies m order by (select count(*) from showtimes s where s.movie_id = m.id and s.source = 'provider' and s.starts_at > now()) desc limit 1$$);

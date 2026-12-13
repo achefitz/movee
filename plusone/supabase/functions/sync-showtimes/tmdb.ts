@@ -29,7 +29,18 @@ export function pickMatch(name: string, hits: SearchHit[], now = new Date()): Se
     return age < 730 && age > -120;
   };
   const byPopularity = (a: SearchHit, b: SearchHit) => (b.popularity ?? 0) - (a.popularity ?? 0);
-  if (same.length) return same.filter(recent).sort(byPopularity)[0] ?? same.sort(byPopularity)[0];
+  if (same.length) {
+    // A recent film wins unless it's obscure next to the best-known one with that title
+    // (a 2026 "The Cat in the Hat" beats 2003's; a tiny recent "Moulin Rouge" loses to 2001's).
+    const top = [...same].sort(byPopularity)[0];
+    const fresh = same.filter(recent).sort(byPopularity)[0];
+    if (fresh && (fresh.popularity ?? 0) >= 0.3 * (top.popularity ?? 0)) return fresh;
+    // Only an old, obscure film has the name, and the search's best recent result is far better
+    // known: it's a new release listed under another title ("The Black Ball" = "La bola negra").
+    const newer = usable.filter(recent).sort(byPopularity)[0];
+    if (!recent(top) && (top.popularity ?? 0) < 2 && newer && (newer.popularity ?? 0) >= 10 * Math.max(top.popularity ?? 0, 0.5)) return newer;
+    return top;
+  }
   // Small differences only ("Godzilla Minus Zero" vs "Godzilla -0.0"): one name contains the other
   // and they're close in length, on a recent film.
   const close = usable.filter((h) => {
