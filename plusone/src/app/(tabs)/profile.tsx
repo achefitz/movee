@@ -57,6 +57,8 @@ export default function ProfileScreen() {
       <H2>Safety</H2>
       <Sub>Groups meet only inside the theater. Last names and emails stay hidden. You can block, report or leave a group at any time from the group page.</Sub>
       {signedIn && <Button label="Sign out" variant="ghost" style={{ marginTop: 18 }} onPress={signOut} />}
+      {/* TMDB's API terms ask for this credit somewhere in the app. */}
+      <Note style={{ marginTop: 28 }}>About PlusOne · Film data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</Note>
     </Screen>
   );
 }
