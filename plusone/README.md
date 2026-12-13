@@ -2,7 +2,7 @@
 
 Find people to see a movie with. NYC, AMC theaters only (v1).
 
-Expo SDK 58 (React Native + TypeScript, Expo Router) · Supabase (email + password sign-in, Postgres, realtime, RLS).
+Expo SDK 58 (React Native + TypeScript, Expo Router) · Supabase (email sign-in with a code, Postgres, realtime, RLS).
 
 Design and data model: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -14,8 +14,8 @@ npx expo start
 ```
 
 With no env vars set, the app runs on an **in-memory demo backend** with the prototype's sample films and
-people, so every screen works without keys. You start signed out; any email and any password of 8+
-characters sign you in.
+people, so every screen works without keys. You start signed out; any email and any 6-digit code
+sign you in.
 
 The demo's films are **real**: `src/data/tmdb-now-playing.json` is a snapshot of what's in US theaters, from
 TMDB (titles, posters, backdrops, runtimes, US ratings; older films flagged "Back in theaters"). People and
@@ -44,7 +44,7 @@ To use Supabase, copy `.env.example` to `.env` and fill in the project URL and a
 | `showtime/[id]` | Groups for one showtime (start button prefills theater and time) |
 | `group/[id]` | Group page: join or request, buy on AMC, seats, realtime chat, invite friends, make private/public (host), approve requests, block, report, leave |
 | `group/new` | Start a group: AMC theater, day, typed showtime, size, private (friends) or public, open or approval, note |
-| `signup` | Create an account (name, email, password) or sign in (modal) |
+| `signup` | Sign up or sign in with email, no password: email, emailed 6-digit code, name (modal) |
 | `(tabs)/profile` | Profile, your email (only you see it), AMC Stubs tier, top 4 films, safety, sign out |
 | `(tabs)/groups` | My Groups |
 | `(tabs)/friends` | Friends, each with their upcoming groups and a one-tap Join; friend requests |
@@ -58,16 +58,20 @@ To use Supabase, copy `.env.example` to `.env` and fill in the project URL and a
 2. Load `supabase/seed.sql` (the 4 AMC theaters) and `supabase/movies.sql` (the films now playing).
    To refresh the films: `node scripts/fetch-tmdb.mjs`, then `node scripts/movies-sql.mjs`, then run the
    new `movies.sql` again. Films that dropped off the list are hidden, not deleted.
-3. In **Authentication → Sign In / Providers → Email**, keep Email on and turn **Confirm email** off.
-   Then sign-up needs no email at all, so it costs nothing and needs no mail provider. (Supabase's
-   built-in mailer only sends to your own team's addresses, so with it on, friends couldn't sign up.)
+3. **Email sign-in codes.** In **Authentication → Sign In / Providers → Email**, keep Email on. Then:
+   - **Emails → Templates**: in both **Magic Link** and **Confirm signup**, put the code in the message,
+     e.g. `Your PlusOne code is {{ .Token }}`. (The default templates send a link, and the app asks for a code.)
+   - **Emails → SMTP Settings**: Supabase's built-in mailer only sends to your own project team's addresses,
+     a few per hour, so friends wouldn't get codes. Connect a mail service; free tiers are enough:
+     **Brevo** (300 emails/day, can send from a verified personal address) or **Resend** (3,000/month,
+     needs a domain you own). Emails from a personal address are more likely to land in spam.
+   - **Rate Limits**: raise "emails sent per hour" if many friends sign up at once.
 4. Later, once there's a showtime feed: deploy `sync-showtimes` (secret `CRON_SECRET`) and implement its
    `ShowtimeProvider`. Host-entered showtimes keep working next to it (`showtimes.source`).
 
-Accounts are an email, a password and a name. Nobody's email is shown to anyone. There's no "Forgot password"
-yet, because sending reset emails needs a mail provider (Resend, Brevo… have free tiers); until then, reset a
-password in the Supabase dashboard (Authentication → Users). There's no ID check; the Persona ID + selfie flow
-can be brought back from git history (`supabase/functions/persona-*`).
+Accounts are an email and a name, no password: each sign-in emails a 6-digit code (Supabase email OTP), so
+there's nothing to forget or reset. Nobody's email is shown to anyone. There's no ID check; the Persona ID +
+selfie flow can be brought back from git history (`supabase/functions/persona-*`).
 
 ## Hosting on Render (free)
 

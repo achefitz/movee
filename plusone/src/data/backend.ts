@@ -62,12 +62,13 @@ export interface Backend {
   blockUser(userId: string): Promise<void>;
   reportUser(input: { userId: string; groupId?: string; reason: ReportReason; details?: string }): Promise<void>;
 
-  // You. Accounts are an email, a password and a name. No ID check.
+  // You. Accounts are an email and a name: no password. Signing in emails you a code.
   getMe(): Promise<Me | null>;
-  /** Creates the account, signs you in and saves your name (only the last initial is kept). */
-  signUp(input: { email: string; password: string; first: string; last: string }): Promise<void>;
-  signIn(email: string, password: string): Promise<void>;
-  /** For an account that has no name yet. */
+  /** Emails a sign-in code. Creates the account the first time. */
+  sendEmailCode(email: string): Promise<void>;
+  /** Signs you in with the emailed code. New accounts then need setName. */
+  confirmEmailCode(email: string, code: string): Promise<void>;
+  /** Last step of sign-up. Only the last initial is kept. */
   setName(first: string, last: string): Promise<void>;
   signOut(): Promise<void>;
 }
@@ -77,14 +78,12 @@ export function friendlyError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
   const map: Record<string, string> = {
     verification_required: 'Create an account first.',
-    'User already registered': 'There’s already an account with this email. Sign in instead.',
-    'Invalid login credentials': 'Wrong email or password.',
-    'Email not confirmed': 'Confirm your email first: check your inbox for the link.',
-    'Password should be': 'Use a longer password: at least 8 characters.',
+    'Token has expired or is invalid': 'That code didn’t work. Check it, or send a new one.',
+    invalid_code: 'That code didn’t work. Check it, or send a new one.',
+    'For security purposes': 'Wait a minute before asking for another code.',
+    'Signups not allowed': 'New sign-ups are turned off right now.',
     'Unable to validate email address': 'That email doesn’t look right.',
     'rate limit': 'Too many tries. Wait a minute and try again.',
-    confirm_email: 'Check your email to confirm your account, then sign in.',
-    weak_password: 'Use a longer password: at least 8 characters.',
     invalid_name: 'Enter your first name.',
     invalid_time: 'Pick a time in the next two weeks.',
     movie_unavailable: 'This film isn’t playing anymore.',

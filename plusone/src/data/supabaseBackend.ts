@@ -247,14 +247,13 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
         topMovieIds: p.top_movie_ids,
       };
     },
-    async signUp({ email, password, first, last }) {
-      const data = must(await sb.auth.signUp({ email: email.trim(), password }));
-      // With "Confirm email" on in Supabase Auth there's no session until they click the link.
-      if (!data.session) throw new Error('confirm_email');
-      must(await sb.rpc('set_my_name', { p_first: first, p_last: last }));
+    async sendEmailCode(email) {
+      // The "Magic Link" email template must show {{ .Token }} (see README) so people get a code to type.
+      const { error } = await sb.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { shouldCreateUser: true } });
+      if (error) throw new Error(error.message);
     },
-    async signIn(email, password) {
-      const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
+    async confirmEmailCode(email, code) {
+      const { error } = await sb.auth.verifyOtp({ email: email.trim().toLowerCase(), token: code, type: 'email' });
       if (error) throw new Error(error.message);
     },
     async setName(first, last) {

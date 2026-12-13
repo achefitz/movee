@@ -11,6 +11,12 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   p.on('pageerror', (e) => errs.push('PAGEERROR ' + e.message));
   const shot = async (n) => { await p.waitForLoadState('networkidle').catch(() => {}); await p.waitForTimeout(500); await p.screenshot({ path: `${S}/shots/${n}.png` }); console.log('shot', n); };
   const tap = async (sel) => { await p.getByText(sel, { exact: false }).filter({ visible: true }).first().click(); };
+  // The demo seeds groups for "tonight", so pin the page's clock to noon New York time:
+  // the run then looks the same whenever it happens.
+  const nyDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+  const nyOffset = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', timeZoneName: 'longOffset' })
+    .formatToParts(new Date()).find((x) => x.type === 'timeZoneName').value.replace('GMT', '') || 'Z';
+  await p.clock.setFixedTime(new Date(`${nyDay}T12:00:00${nyOffset}`));
   await p.goto(`${process.env.BASE_URL || 'http://localhost:8099'}/`);
   await p.getByText('Who’s going tonight?').filter({ visible: true }).first().waitFor();
   await shot('1-home');
@@ -25,19 +31,19 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await p.getByText('Who’s going ·', { exact: false }).filter({ visible: true }).first().waitFor();
   await shot('4-group-before');
   await p.getByRole('button', { name: 'Join group' }).click();
-  // Create an account: name, email, password. Peek at sign-in on the way.
-  await p.getByText('Create your account').filter({ visible: true }).first().waitFor();
-  await shot('5-signup');
-  await p.getByRole('button', { name: 'Already have an account? Sign in' }).click();
-  await p.getByText('Welcome back').filter({ visible: true }).first().waitFor();
-  await shot('6-signin');
-  await p.getByRole('button', { name: 'New to PlusOne? Create an account' }).click();
+  // Sign up with email, no password: email, emailed code (submits itself), name.
+  await p.getByText('What’s your email?').filter({ visible: true }).first().waitFor();
+  await shot('5-signup-email');
+  await p.getByLabel('Email').fill('alex@example.com');
+  await p.getByRole('button', { name: 'Send code' }).click();
+  await p.getByText('Check your email').filter({ visible: true }).first().waitFor();
+  await shot('6-signup-code');
+  await p.getByLabel('Sign-in code').fill('123456');
+  await p.getByText('What’s your name?').filter({ visible: true }).first().waitFor();
   await p.getByLabel('First name').fill('Alex');
   await p.getByLabel('Last name').fill('Chen');
-  await p.getByLabel('Email').fill('alex@example.com');
-  await p.getByLabel('Password', { exact: true }).fill('popcorn-2026');
-  await shot('7-signup-filled');
-  await p.getByRole('button', { name: 'Create account' }).click();
+  await shot('7-signup-name');
+  await p.getByRole('button', { name: 'Done' }).click();
   await p.getByText('Buy your ticket on AMC', { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 8000 });
   await shot('9-group-joined');
   await p.getByLabel('Your seat').fill('g10');

@@ -45,7 +45,7 @@ const people: Record<string, Person> = Object.fromEntries([
 ].map((p) => [p.id, p]));
 
 const me: Me = {
-  // Signed out until you create an account (any email, any password of 8+ characters).
+  // Signed out until you sign up (any email, any 6-digit code).
   id: ME, firstName: '', lastInitial: null, avatarColor: '#ff6a4d', moviesSeen: 0,
   email: null, stubsTier: 'a_list', topMovieIds: movies.slice(0, 4).map((m) => m.id),
 };
@@ -374,19 +374,15 @@ export const mockBackend: Backend = {
   async reportUser() { await wait(); },
 
   async getMe() { await wait(60); return { ...me }; },
-  async signUp({ email, password, first, last }) {
+  // Demo: any email, and any 6-digit code "arrives".
+  async sendEmailCode(email) {
     await wait(400);
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) fail('Unable to validate email address');
-    if (password.length < 8) fail('weak_password');
-    me.email = email.trim().toLowerCase();
-    await this.setName(first, last);
   },
-  async signIn(email, password) {
+  async confirmEmailCode(email, code) {
     await wait(400);
-    // Demo: any email and any password of 8+ characters. A returning demo person keeps their name.
-    if (!/^\S+@\S+\.\S+$/.test(email.trim()) || password.length < 8) fail('Invalid login credentials');
+    if (!/^\d{6}$/.test(code)) fail('invalid_code');
     me.email = email.trim().toLowerCase();
-    if (!me.firstName) { me.firstName = email.trim().split('@')[0].replace(/[^a-z]/gi, '').slice(0, 20) || 'You'; me.firstName = me.firstName[0].toUpperCase() + me.firstName.slice(1); }
   },
   async setName(first, last) {
     await wait(200);

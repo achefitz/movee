@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useMe } from '../data/hooks';
 import { hasAccount } from './types';
 
-// Joining, starting a group and adding friends need an account (email, password, name).
+// Joining, starting a group and adding friends need an account (email + name).
 // Browsing doesn't. If you're signed out we open sign-up, remember what you were doing,
 // and finish it once you're in.
 let pending: (() => void) | null = null;

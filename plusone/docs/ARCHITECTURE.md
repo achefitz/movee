@@ -7,7 +7,7 @@ Expo app ──(supabase-js, RLS)──▶ Supabase Postgres
    │                              ▲   ▲
    │ realtime (messages)          │   │ upsert every 30 min (pg_cron)
    │                              │   └── edge fn: sync-showtimes ◀── showtime provider (AMC NYC)
-   └─ email + password sign-in (Supabase Auth, no confirmation email)
+   └─ email sign-in with a 6-digit code (Supabase Auth email OTP, sent through your SMTP)
 ```
 
 * **For now there is no provider: hosts enter showtimes.** `create_group_at(movie, theater,
@@ -23,7 +23,7 @@ Expo app ──(supabase-js, RLS)──▶ Supabase Postgres
   `security definer` Postgres functions. Clients cannot insert into `groups` or
   `group_members` directly, so capacity, account and block rules can't be
   skipped.
-* An account is a signed-in user (email + password) with a first name (`is_verified()`,
+* An account is a signed-in user (email, no password) with a first name (`is_verified()`,
   kept under its old name; set via `set_my_name()`). No ID check for now.
 
 ## Tables
@@ -104,7 +104,7 @@ plusone/
 │  ├─ migrations/0002_friends.sql friends, friends-first private groups
 │  ├─ migrations/0003_phone_accounts.sql  account = phone + name
 │  ├─ migrations/0004_host_showtimes.sql  hosts enter showtimes (create_group_at)
-│  ├─ migrations/0005_email_accounts.sql  account = email + password + name; friend links
+│  ├─ migrations/0005_email_accounts.sql  account = signed in + name; friend links
 │  ├─ seed.sql                   AMC NYC theatres
 │  ├─ movies.sql                 films now playing (scripts/movies-sql.mjs)
 │  ├─ tests/                     RLS + function tests (run.sh, 93 checks)
@@ -115,10 +115,11 @@ plusone/
 
 ## Decisions worth revisiting
 
-* **Email + password accounts, no ID check (for now).** Free: with "Confirm email"
-  off, Supabase sends no email at all. Phone sign-in (SMS codes, contact matching) was
+* **Email-code accounts, no ID check (for now).** Each sign-in emails a 6-digit code
+  (`signInWithOtp` / `verifyOtp`); no passwords to store or reset. Needs an SMTP provider
+  in Supabase (free tiers suffice). Phone sign-in (SMS codes, contact matching) was
   dropped in 0005 to avoid paying for texts; it's in git history (0002/0003) if wanted
-  back. No password reset until a mail provider is set up. An earlier version required
+  back. An earlier version required
   an ID + selfie check through Persona (see git history).
 * **Showtime data.** AMC's own API needs vendor approval. `sync-showtimes` has a
   provider interface, so we can start with a licensed aggregator and switch to

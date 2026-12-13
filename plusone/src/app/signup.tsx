@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { Screen } from '../components/Screen';
@@ -11,30 +11,29 @@ import { dropPendingAction, resumeAfterSignup } from '../lib/authGate';
 import { color, font } from '../lib/theme';
 import { hasAccount } from '../lib/types';
 
-const MIN_PASSWORD = 8;
+const CODE_LENGTH = 6;
 const looksLikeEmail = (v: string) => /^\S+@\S+\.\S+$/.test(v.trim());
 
 /**
- * Create an account (name, email, password) or sign in. Whatever sent you here
- * (Join, Start a group, a friend's link…) carries on once you're in.
+ * Sign up or sign in with your email, no password: your email, the code we send you, your name.
+ * Returning people skip the name step. Whatever sent you here (Join, Start a group, a friend's
+ * link…) carries on once you're in.
  */
 export default function SignupScreen() {
   const qc = useQueryClient();
   const toast = useToast();
   const me = useMe();
 
-  const [mode, setMode] = useState<'signup' | 'signin'>('signup');
+  const [email, setEmail] = useState('');
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [code, setCode] = useState('');
   const [first, setFirst] = useState('');
   const [last, setLast] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [show, setShow] = useState(false);
-  const [pwFocus, setPwFocus] = useState(false);
   const [busy, setBusy] = useState(false);
   const done = useRef(false);
 
-  // Signed in but never gave a name (an account made before names were asked up front).
-  const needsName = !!me.data?.email && !me.data.firstName;
+  const signedIn = !!me.data?.email;
+  const step: 'email' | 'code' | 'name' = signedIn ? 'name' : sentTo ? 'code' : 'email';
 
   const finish = (welcome: string) => {
     if (done.current) return;
@@ -46,93 +45,87 @@ export default function SignupScreen() {
     setTimeout(resumeAfterSignup, 350);
   };
 
+  // Someone signing back in already has a name: nothing more to ask.
   useEffect(() => {
-    if (hasAccount(me.data)) finish(`Welcome, ${me.data!.firstName}`);
+    if (hasAccount(me.data)) finish(`Welcome back, ${me.data!.firstName}`);
   }, [me.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
-    try {
-      await fn();
+    try { await fn(); } catch (e) { toast(friendlyError(e)); } finally { setBusy(false); }
+  };
+
+  const sendCode = (to = email.trim().toLowerCase()) => {
+    if (!looksLikeEmail(to)) return toast('Enter your email');
+    run(async () => { await backend.sendEmailCode(to); setSentTo(to); setCode(''); });
+  };
+  const confirm = (c: string) => run(async () => {
+    await backend.confirmEmailCode(sentTo!, c);
+    await qc.invalidateQueries({ queryKey: qk.me });
+  });
+  const onCode = (v: string) => {
+    const c = v.replace(/\D/g, '').slice(0, CODE_LENGTH);
+    setCode(c);
+    if (c.length === CODE_LENGTH && !busy) confirm(c); // no button needed once the code is in
+  };
+  const saveName = () => {
+    if (!first.trim()) return toast('Enter your first name');
+    run(async () => {
+      await backend.setName(first, last);
       await qc.invalidateQueries({ queryKey: qk.me });
-    } catch (e) {
-      toast(friendlyError(e));
-    } finally {
-      setBusy(false);
-    }
+      finish(`You’re in, ${first.trim().split(' ')[0]}!`);
+    });
   };
-
-  const firstName = first.trim().split(' ')[0];
-  const ready = mode === 'signin'
-    ? looksLikeEmail(email) && password.length > 0
-    : !!first.trim() && looksLikeEmail(email) && password.length >= MIN_PASSWORD;
-
-  const submit = () => {
-    if (!ready || busy) return;
-    if (mode === 'signin') return run(() => backend.signIn(email, password));
-    run(() => backend.signUp({ email, password, first, last }));
-  };
-  const saveName = () => first.trim() && run(() => backend.setName(first, last));
 
   if (me.isPending) return <Screen><Loading /></Screen>;
 
-  const nameFields = (
-    <>
-      <TextInput value={first} onChangeText={setFirst} autoComplete="given-name" textContentType="givenName"
-        placeholder="First name" placeholderTextColor={color.mute} style={[s.input, { marginTop: 18 }]} maxLength={40}
-        accessibilityLabel="First name" returnKeyType="next" />
-      <TextInput value={last} onChangeText={setLast} autoComplete="family-name" textContentType="familyName"
-        placeholder="Last name" placeholderTextColor={color.mute} style={[s.input, s.gap]} maxLength={40}
-        accessibilityLabel="Last name" returnKeyType="next" />
-      <Text style={s.hint}>Only your last initial is shown{firstName ? `: ${firstName}${last.trim() ? ` ${last.trim()[0].toUpperCase()}.` : ''}` : '.'}</Text>
-    </>
-  );
-
-  if (needsName) {
-    return (
-      <Screen keyboard>
-        <BackButton label="Cancel" onPress={dropPendingAction} />
-        <H1 style={s.title}>What’s your name?</H1>
-        <Sub>This is how friends and groups will see you.</Sub>
-        {nameFields}
-        <Button label="Done" loading={busy} onPress={saveName} disabled={!first.trim()} style={s.cta} />
-      </Screen>
-    );
-  }
-
-  const signup = mode === 'signup';
   return (
     <Screen keyboard>
       <BackButton label="Cancel" onPress={dropPendingAction} />
-      <H1 style={s.title}>{signup ? 'Create your account' : 'Welcome back'}</H1>
-      <Sub>{signup ? 'Join groups, start your own and add friends.' : 'Sign in with your email and password.'}</Sub>
 
-      {signup && nameFields}
-      <TextInput value={email} onChangeText={setEmail} inputMode="email" autoComplete="email" textContentType="emailAddress"
-        autoCapitalize="none" autoCorrect={false} placeholder="Email" placeholderTextColor={color.mute}
-        style={[s.input, signup ? s.gapBig : { marginTop: 18 }]} accessibilityLabel="Email" returnKeyType="next" />
-      <View style={[s.input, s.gap, s.pwRow, pwFocus && s.focus]}>
-        <TextInput value={password} onChangeText={setPassword} secureTextEntry={!show} autoCapitalize="none" autoCorrect={false}
-          autoComplete={signup ? 'new-password' : 'current-password'} textContentType={signup ? 'newPassword' : 'password'}
-          placeholder="Password" placeholderTextColor={color.mute} style={s.pw} accessibilityLabel="Password"
-          onSubmitEditing={submit} returnKeyType="go" onFocus={() => setPwFocus(true)} onBlur={() => setPwFocus(false)} />
-        <Pressable onPress={() => setShow((v) => !v)} accessibilityRole="button" accessibilityLabel={show ? 'Hide password' : 'Show password'} hitSlop={8}>
-          <Text style={s.show}>{show ? 'Hide' : 'Show'}</Text>
-        </Pressable>
-      </View>
-      {signup && (
-        <Text style={[s.hint, password.length > 0 && password.length < MIN_PASSWORD && { color: color.acc }]}>
-          At least {MIN_PASSWORD} characters.
-        </Text>
+      {step === 'email' && (
+        <>
+          <H1 style={s.title}>What’s your email?</H1>
+          <Sub>We’ll email you a code to sign in. No password needed.</Sub>
+          <TextInput value={email} onChangeText={setEmail} inputMode="email" autoComplete="email" textContentType="emailAddress"
+            autoCapitalize="none" autoCorrect={false} autoFocus placeholder="you@example.com" placeholderTextColor={color.mute}
+            style={[s.input, s.big]} accessibilityLabel="Email" onSubmitEditing={() => sendCode()} returnKeyType="next" />
+          <Button label="Send code" loading={busy} onPress={() => sendCode()} disabled={!looksLikeEmail(email)} style={s.cta} />
+          <Note>New here? This creates your account. Your email is never shown to anyone.</Note>
+        </>
       )}
 
-      <Button label={signup ? 'Create account' : 'Sign in'} loading={busy} onPress={submit} disabled={!ready} style={s.cta} />
-      <Button compact variant="ghost" style={s.switch}
-        label={signup ? 'Already have an account? Sign in' : 'New to PlusOne? Create an account'}
-        onPress={() => { setMode(signup ? 'signin' : 'signup'); setPassword(''); }} />
+      {step === 'code' && (
+        <>
+          <H1 style={s.title}>Check your email</H1>
+          <Sub>Enter the {CODE_LENGTH}-digit code we sent to {sentTo}. It can take a minute; check spam too.</Sub>
+          <TextInput value={code} onChangeText={onCode} inputMode="numeric" autoComplete="one-time-code"
+            textContentType="oneTimeCode" autoFocus maxLength={CODE_LENGTH} placeholder="••••••" placeholderTextColor={color.mute}
+            style={[s.input, s.code]} accessibilityLabel="Sign-in code" editable={!busy} />
+          {busy && <Loading />}
+          <View style={s.row}>
+            <Button compact variant="ghost" label="Send a new code" onPress={() => sendCode(sentTo!)} />
+            <Button compact variant="ghost" label="Change email" onPress={() => { setSentTo(null); setCode(''); }} />
+          </View>
+        </>
+      )}
 
-      <Note>Your email is never shown to anyone. Groups and friends see your first name and last initial.</Note>
-      {backend.kind === 'mock' && <Note>Demo: any email and any password of 8+ characters work.</Note>}
+      {step === 'name' && (
+        <>
+          <H1 style={s.title}>What’s your name?</H1>
+          <Sub>This is how friends and groups will see you.</Sub>
+          <TextInput value={first} onChangeText={setFirst} autoComplete="given-name" textContentType="givenName" autoFocus
+            placeholder="First name" placeholderTextColor={color.mute} style={[s.input, { marginTop: 18 }]} maxLength={40}
+            accessibilityLabel="First name" returnKeyType="next" />
+          <TextInput value={last} onChangeText={setLast} autoComplete="family-name" textContentType="familyName"
+            placeholder="Last name" placeholderTextColor={color.mute} style={[s.input, { marginTop: 10 }]} maxLength={40}
+            accessibilityLabel="Last name" onSubmitEditing={saveName} returnKeyType="done" />
+          <Text style={s.hint}>Only your last initial is shown{first.trim() ? `: ${first.trim().split(' ')[0]}${last.trim() ? ` ${last.trim()[0].toUpperCase()}.` : ''}` : '.'}</Text>
+          <Button label="Done" loading={busy} onPress={saveName} disabled={!first.trim()} style={s.cta} />
+        </>
+      )}
+
+      {backend.kind === 'mock' && step !== 'name' && <Note>Demo: any email and any 6-digit code work.</Note>}
     </Screen>
   );
 }
@@ -143,14 +136,9 @@ const s = StyleSheet.create({
     backgroundColor: color.field, borderWidth: 1, borderColor: color.line, borderRadius: 12, paddingHorizontal: 14,
     minHeight: 52, fontSize: 17, color: color.ink, fontFamily: font.regular,
   },
-  gap: { marginTop: 10 },
-  gapBig: { marginTop: 14 },
-  pwRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  // The row draws the focus ring, so the field inside it doesn't draw its own on web.
-  pw: { flex: 1, minHeight: 50, fontSize: 17, color: color.ink, fontFamily: font.regular, outlineStyle: 'none' } as any,
-  focus: { borderColor: color.ink },
-  show: { color: color.mute, fontFamily: font.semibold, fontSize: 14 },
+  big: { marginTop: 18, fontSize: 19, fontFamily: font.semibold },
+  code: { marginTop: 18, fontSize: 28, letterSpacing: 10, textAlign: 'center', fontFamily: font.semibold },
   cta: { marginTop: 16 },
-  switch: { marginTop: 8, alignSelf: 'center' },
+  row: { flexDirection: 'row', gap: 8, marginTop: 14, justifyContent: 'center' },
   hint: { color: color.mute, fontFamily: font.regular, fontSize: 13, marginTop: 8 },
 });

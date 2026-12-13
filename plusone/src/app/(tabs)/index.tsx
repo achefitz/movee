@@ -54,7 +54,6 @@ export default function MoviesScreen() {
             ? 'Films now playing in US theaters, from TMDB. Showtimes and people are sample data. Theaters are real AMC NYC locations.'
             : 'Demo data: sample films and people. Theaters are real AMC NYC locations.'}</Note>
         )}
-        <Note style={{ marginTop: 6 }}>Film data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</Note>
       </View>
     </Screen>
   );
