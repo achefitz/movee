@@ -21,14 +21,16 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await p.getByText('Who’s going tonight?').filter({ visible: true }).first().waitFor();
   await shot('1-home');
   // Enter a ZIP: the 10 nearest AMCs, as a list. Pick one: only films playing there are listed.
+  await p.getByRole('button', { name: /^Theater: / }).click(); // collapsed until tapped
   await p.getByLabel('ZIP code').fill('10023');
   await p.getByRole('button', { name: 'Find AMCs' }).click();
-  await p.getByText('AMC theaters near 10023').filter({ visible: true }).first().waitFor();
+  await p.getByText('AMCs near 10023').filter({ visible: true }).first().waitFor();
   await shot('1a-nearby');
   await p.getByRole('button', { name: /^AMC Lincoln Square 13,/ }).click();
   await p.getByText('Playing here').filter({ visible: true }).first().waitFor();
   await shot('1b-theater');
   // The list stays put (scroll inside it); back to all of them.
+  await p.getByRole('button', { name: /^Theater: AMC Lincoln Square 13/ }).click();
   await p.getByRole('button', { name: /^All \d+ nearby,/ }).click();
   await p.getByText('Now playing nearby').filter({ visible: true }).first().waitFor();
   // Open the film of the first group forming tonight (titles change weekly with TMDB data).

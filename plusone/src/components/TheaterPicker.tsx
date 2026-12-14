@@ -16,7 +16,8 @@ const ROW_H = 44;
 const VISIBLE_ROWS = 4.5; // the half row shows there's more to scroll
 
 /**
- * Your ZIP, then the 10 nearest AMC theaters in a short list you scroll inside, one line each.
+ * One row showing your theater (or "All nearby"). Tap it to open your ZIP and the 10 nearest AMCs
+ * (a short list you scroll inside); picking one closes it again.
  * `onPicked(started)` says whether the server began fetching that theater's showtimes for the first time.
  */
 export function TheaterPicker({ onPicked }: { onPicked?: (theaterId: string | null, started: boolean) => void }) {
@@ -28,13 +29,14 @@ export function TheaterPicker({ onPicked }: { onPicked?: (theaterId: string | nu
   const [zipText, setZipText] = useState('');
   const [checking, setChecking] = useState(false);
   const list = useRef<ScrollViewInstance>(null);
+  const [open, setOpen] = useState(false);
 
   const askZip = !place.zip || editingZip;
   // Keep the chosen theater in view (it can be below the fold).
   const idx = nearby.data?.findIndex((n) => n.theater.id === place.theaterId) ?? -1;
   useEffect(() => {
     if (idx >= 0) list.current?.scrollTo({ y: Math.max(0, (idx + 1 - 1.5) * ROW_H), animated: false });
-  }, [idx, nearby.data]);
+  }, [idx, nearby.data, open]);
 
   const submitZip = async () => {
     const zip = zipText.trim();
@@ -53,43 +55,61 @@ export function TheaterPicker({ onPicked }: { onPicked?: (theaterId: string | nu
 
   const pick = (id: string | null) => {
     setTheaterPref(id);
+    setOpen(false);
     if (!id) return onPicked?.(null, false);
     backend.noteTheaterPick(id).then((started) => onPicked?.(id, started)).catch(() => onPicked?.(id, false));
   };
 
+  const chosen = nearby.data?.find((n) => n.theater.id === place.theaterId) ?? null;
+  const where = place.zip ? `near ${place.zip}` : 'in Manhattan';
+  const title = chosen ? chosen.theater.name : `All AMCs ${where}`;
+  const detail = chosen ? `${miles(chosen.miles)} · ${where}` : place.zip ? `${nearby.data?.length ?? 10} theaters` : 'Tap to enter your ZIP';
+
   return (
     <View style={s.wrap}>
-      {askZip ? (
-        <View style={s.zipRow}>
-          <TextInput value={zipText} onChangeText={(v) => setZipText(v.replace(/\D/g, '').slice(0, 5))} inputMode="numeric"
-            autoComplete="postal-code" textContentType="postalCode" maxLength={5} placeholder="Your ZIP code"
-            placeholderTextColor={color.mute} style={s.zipInput} accessibilityLabel="ZIP code" onSubmitEditing={submitZip}
-            returnKeyType="search" autoFocus={editingZip} />
-          <Button compact label="Find AMCs" loading={checking} onPress={submitZip} disabled={zipText.length !== 5} />
-          {editingZip && <Button compact variant="ghost" label="Cancel" onPress={() => setEditingZip(false)} />}
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`Theater: ${title}`}
+        onPress={() => setOpen((o) => !o)} style={({ pressed }) => [s.head, open && s.headOpen, pressed && { opacity: 0.8 }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.title} numberOfLines={1}>{title}</Text>
+          <Text style={s.detail} numberOfLines={1}>{detail}</Text>
         </View>
-      ) : (
-        <View style={s.headRow}>
-          <Text style={s.head}>AMC theaters near {place.zip}</Text>
-          <Pressable accessibilityRole="button" onPress={() => { setZipText(''); setEditingZip(true); }} hitSlop={8}>
-            <Text style={s.link}>Change ZIP</Text>
-          </Pressable>
+        <Text style={s.chev}>{open ? '▴' : '▾'}</Text>
+      </Pressable>
+
+      {open && (
+        <View style={s.panel}>
+          {askZip ? (
+            <View style={s.zipRow}>
+              <TextInput value={zipText} onChangeText={(v) => setZipText(v.replace(/\D/g, '').slice(0, 5))} inputMode="numeric"
+                autoComplete="postal-code" textContentType="postalCode" maxLength={5} placeholder="Your ZIP code"
+                placeholderTextColor={color.mute} style={s.zipInput} accessibilityLabel="ZIP code" onSubmitEditing={submitZip}
+                returnKeyType="search" autoFocus={editingZip} />
+              <Button compact label="Find AMCs" loading={checking} onPress={submitZip} disabled={zipText.length !== 5} />
+              {editingZip && <Button compact variant="ghost" label="Cancel" onPress={() => setEditingZip(false)} />}
+            </View>
+          ) : (
+            <View style={s.zipHead}>
+              <Text style={s.zipLabel}>AMCs near {place.zip}</Text>
+              <Pressable accessibilityRole="button" onPress={() => { setZipText(''); setEditingZip(true); }} hitSlop={8}>
+                <Text style={s.link}>Change ZIP</Text>
+              </Pressable>
+            </View>
+          )}
+
+          {nearby.isPending ? <Loading />
+            : nearby.isError ? <ErrorView message="Couldn’t load theaters." onRetry={() => nearby.refetch()} />
+            : (
+              <ScrollView ref={list} style={s.list} nestedScrollEnabled showsVerticalScrollIndicator
+                accessibilityLabel="Theaters near you">
+                <Row label={`All ${nearby.data.length} nearby`} sub="any of them" on={!place.theaterId} onPress={() => pick(null)} />
+                {nearby.data.map((n) => (
+                  <Row key={n.theater.id} label={n.theater.name} sub={sub(n)} right={miles(n.miles)}
+                    on={n.theater.id === place.theaterId} onPress={() => pick(n.theater.id)} />
+                ))}
+              </ScrollView>
+            )}
         </View>
       )}
-      {!place.zip && !editingZip && <Text style={s.hint}>Showing Manhattan until you enter your ZIP.</Text>}
-
-      {nearby.isPending ? <Loading />
-        : nearby.isError ? <ErrorView message="Couldn’t load theaters." onRetry={() => nearby.refetch()} />
-        : (
-          <ScrollView ref={list} style={s.list} nestedScrollEnabled showsVerticalScrollIndicator
-            accessibilityLabel="Theaters near you">
-            <Row label={`All ${nearby.data.length} nearby`} sub="any of them" on={!place.theaterId} onPress={() => pick(null)} />
-            {nearby.data.map((n) => (
-              <Row key={n.theater.id} label={n.theater.name} sub={sub(n)} right={miles(n.miles)}
-                on={n.theater.id === place.theaterId} onPress={() => pick(n.theater.id)} />
-            ))}
-          </ScrollView>
-        )}
     </View>
   );
 }
@@ -114,9 +134,17 @@ const s = StyleSheet.create({
     flex: 1, backgroundColor: color.field, borderWidth: 1, borderColor: color.line, borderRadius: 12, paddingHorizontal: 14,
     minHeight: 44, fontSize: 17, color: color.ink, fontFamily: font.semibold, letterSpacing: 2,
   },
-  headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  head: { color: color.mute, fontFamily: font.semibold, fontSize: 13, textTransform: 'uppercase', letterSpacing: 0.6 },
-  hint: { color: color.mute, fontFamily: font.regular, fontSize: 13, marginTop: 6 },
+  head: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: color.line, borderRadius: 12,
+    backgroundColor: color.card, paddingHorizontal: 14, paddingVertical: 8, minHeight: 50,
+  },
+  headOpen: { borderColor: color.mute },
+  title: { color: color.ink, fontFamily: font.semibold, fontSize: 15 },
+  detail: { color: color.mute, fontFamily: font.regular, fontSize: 12, marginTop: 1 },
+  chev: { color: color.mute, fontSize: 14 },
+  panel: { marginTop: 8 },
+  zipHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2 },
+  zipLabel: { color: color.mute, fontFamily: font.semibold, fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.6 },
   link: { color: color.acc, fontFamily: font.semibold, fontSize: 14 },
   list: {
     marginTop: 8, maxHeight: ROW_H * VISIBLE_ROWS, borderWidth: 1, borderColor: color.line, borderRadius: 12, backgroundColor: color.card,
