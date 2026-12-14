@@ -56,13 +56,17 @@ pnpm workspace:
 - `apps/api` (`@movee/api`): Express 5, TypeScript, run with `tsx` in dev, esbuild for production (`build.mjs`, two entries: `index` and `train-worker`).
 - `packages/db` (`@movee/db`): Drizzle schema + `pg` pool; re-exports drizzle helpers (import them from here, not `drizzle-orm`).
 
-### API endpoints (all under `/api`; everything except `healthz`, `auth/signup`, `auth/login` needs `Authorization: Bearer <token>`)
+### API endpoints (all under `/api`; everything except `healthz` and the sign-in routes (`auth/signup`, `auth/login`, `auth/recover`, `auth/options`, `auth/google`, `auth/email/*`, `auth/username-check`, `auth/complete`) needs `Authorization: Bearer <token>`)
 
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/healthz` | health |
 | POST | `/auth/signup` `{username, password}` | create account → `{token, user}` |
 | POST | `/auth/login` | → `{token, user}` |
+| GET | `/auth/options` | `{google, email}`: which sign-in methods are configured |
+| POST | `/auth/google` `{idToken}` | → `{token, user}`, or `{needsUsername, signupToken, suggestion}` for a new person |
+| POST | `/auth/email/start` `{email}` / `/auth/email/verify` `{email, code}` | emailed 6-digit code (Brevo); verify answers like `/auth/google` |
+| POST | `/auth/username-check` / `/auth/complete` `{signupToken, username}` | live availability; create the account (no password) → `{token, user}` |
 | POST | `/auth/logout` | end this session |
 | GET / PATCH | `/auth/me` | current user; PATCH `{hasSeenTutorial?, isPrivate?}` |
 | GET | `/onboarding/titles?genres=..&exclude=..` | 20 titles for the favorites grid |
@@ -139,6 +143,8 @@ Checks: `pnpm test` (whole API against a fake TMDB/IMDb/Wikidata, 43 checks) and
 | Wikidata | Rotten Tomatoes Tomatometer + RT page | none | CC0. Movies well covered; TV usually per season, so mostly missing. |
 | Letterboxd | link only (`letterboxd.com/tmdb/<id>`) | none | Their API needs approval, and scraping is against their terms, so there's no Letterboxd rating. |
 | YouTube | trailers (embed) | none | |
+| Google Sign-In | "Continue with Google" | `GOOGLE_CLIENT_ID` (API), `EXPO_PUBLIC_GOOGLE_CLIENT_ID` (web build) | OAuth client in Google Cloud; ID tokens verified on our server against Google's public keys. Free. |
+| Brevo | "Use email instead" codes | `BREVO_API_KEY`, `BREVO_SENDER_EMAIL` | Transactional email API, free tier 300 emails/day. Option hidden until set. |
 | Anthropic | profile "viewer type" | `ANTHROPIC_API_KEY` (optional) | Model `claude-haiku-5-5`; falls back to a rule-based label. |
 
 ---
@@ -197,7 +203,35 @@ Today it only runs on the Mac, so only devices on your home Wi-Fi can reach it. 
 
    Native app later: EAS Build → TestFlight (needs an Apple Developer account) / an Android APK.
 
-Before inviting strangers: set real hosting secrets, review the IMDb licence point above, and consider password reset (needs email on accounts).
+Before inviting strangers: set real hosting secrets and review the IMDb licence point above.
+
+### Turning on "Continue with Google" (web)
+
+1. Google Cloud console → create a project (e.g. "Movee") → **APIs & Services → OAuth consent screen**:
+   External, app name Movee, your email as support/developer contact; scopes: just the defaults
+   (openid, email, profile). While it's in "Testing", add testers' Google accounts, or **Publish app**
+   (no review is needed for these basic scopes).
+2. **Credentials → Create credentials → OAuth client ID → Web application**:
+   - Authorized JavaScript origins: `https://movee-web.onrender.com`, `http://localhost:8081`
+   - Authorized redirect URIs: `https://movee-web.onrender.com/login`, `http://localhost:8081/login`
+3. Copy the **Client ID** (`…apps.googleusercontent.com`; it isn't secret, there's no client secret
+   to use). Render → `movee-api` → Environment: `GOOGLE_CLIENT_ID` = it. `movee-web` → Environment:
+   `EXPO_PUBLIC_GOOGLE_CLIENT_ID` = the same. Save; redeploy `movee-web` (the id is built into the app).
+   For local dev, put both lines in `~/movee/.env` (`pnpm dev` passes `EXPO_PUBLIC_*` from it to the app).
+4. Phones (later, needs an EAS development/production build, not Expo Go): create an iOS and an
+   Android OAuth client, set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` / `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID`
+   for the build and append those ids to `GOOGLE_CLIENT_ID` (comma-separated).
+
+Until step 3, the button shows "Google sign-in isn't set up yet"; username + password login works as before.
+
+### Turning on "Use email instead" (Brevo)
+
+1. brevo.com → sign up (free). **Senders, Domains & Dedicated IPs → Senders**: add and verify the
+   address emails come from (or authenticate a domain you own, better for deliverability).
+2. **SMTP & API → API keys → Generate a new API key**.
+3. Render → `movee-api` → Environment: `BREVO_API_KEY` = the key, `BREVO_SENDER_EMAIL` = the verified
+   sender (optional `BREVO_SENDER_NAME`, default "Movee"). Save. The option appears in the app as soon as
+   the API restarts; no app rebuild needed.
 
 ---
 
@@ -254,3 +288,5 @@ Work happens in a Claude Code cloud session on a checkout of the repo, is tested
 18. AI search tried, then replaced by rule-based smart search (no API key): people, awards, genres, years, services, languages, "for me", "like X".
 19. Find people: typing part of a username in Social shows matching accounts with Follow buttons.
 20. Friends' ratings: in title details, on friends' profiles and in the activity feed.
+21. New sign-in screen: "Continue with Google" (new people just pick a username), "Use email instead"
+    (6-digit code via Brevo, shown once configured), username + password still available.

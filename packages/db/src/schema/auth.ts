@@ -1,10 +1,15 @@
-import { boolean, index, integer, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: text("id").primaryKey(), // uuid
   username: text("username").notNull(), // as typed, e.g. "@MovieFan"
   usernameLower: text("username_lower").notNull().unique(), // uniqueness is case-insensitive
-  passwordHash: text("password_hash").notNull(),
+  /** scrypt hash; null for accounts that sign in with Google or an emailed code only. */
+  passwordHash: text("password_hash"),
+  /** Google account id (the ID token's `sub`), for "Continue with Google". */
+  googleSub: text("google_sub"),
+  /** Lowercased, verified email (from Google or an emailed code). Never shown to other users. */
+  email: text("email"),
   /** scrypt hash of the one-time recovery code (no email on accounts); null = none set. */
   recoveryCodeHash: text("recovery_code_hash"),
   hasSeenTutorial: boolean("has_seen_tutorial").notNull().default(false),
@@ -15,7 +20,12 @@ export const users = pgTable("users", {
   /** Set once the user finishes (or skips) onboarding. */
   onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-});
+}, (t) => [
+  // Unique indexes, not unique constraints: drizzle-kit push asks (interactively) before adding a
+  // constraint to a non-empty table, which would stall Render's build. NULLs don't collide.
+  uniqueIndex("users_google_sub_idx").on(t.googleSub),
+  uniqueIndex("users_email_idx").on(t.email),
+]);
 
 /** Opaque bearer sessions. Only a SHA-256 of the token is stored. */
 export const sessions = pgTable(

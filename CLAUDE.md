@@ -35,6 +35,9 @@ open items) is `docs/HANDOFF.md`.
   Optional for trying things out; without it everything is in memory and lost on restart.
 - `ANTHROPIC_API_KEY`: optional; Profile tab's "viewer type" label via Claude Haiku
   (`apps/api/src/routes/viewer-type.ts`), rule-based label otherwise. Nothing else needs it.
+- `GOOGLE_CLIENT_ID` (API, comma-separated OAuth client ids) + `EXPO_PUBLIC_GOOGLE_CLIENT_ID` (app, web
+  client id; `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` / `_ANDROID_` for native builds): Continue with Google.
+  `BREVO_API_KEY` + `BREVO_SENDER_EMAIL`: Use email instead. `AUTH_SECRET`: signs signup tokens.
 - `TRUST_PROXY`: set behind a reverse proxy so rate limits see real client IPs. `SIGNUP_LIMIT_PER_HOUR`
   (default 10 per IP).
 - `apps/mobile`: `EXPO_PUBLIC_API_URL` (default `http://localhost:8080`; use a LAN IP on a phone).
@@ -46,13 +49,27 @@ open items) is `docs/HANDOFF.md`.
   (`auth/crypto.ts`). Sessions: random bearer token; only its SHA-256 is stored (`sessions` table),
   60-day sliding expiry. Login/signup are rate-limited per IP and per username (`auth/rateLimit.ts`,
   in-memory, so per instance). Every route except `/api/healthz` and `/api/auth/{signup,login}`
-  requires `requireAuth` (`auth/middleware.ts`), plus `/api/auth/recover`; handlers use `req.user.id`, never a
+  requires `requireAuth` (`auth/middleware.ts`), plus `/api/auth/recover` and the Google/email sign-in routes; handlers use `req.user.id`, never a
   user id from the request body.
 - **Passwords** (`auth/passwordPolicy.ts`): ≥8 chars, not containing the username, not repetitive, not
   on a short common list, and not in Have I Been Pwned's breach corpus (k-anonymity range API: only
   5 hex chars of the SHA-1 leave the server; fails open after 2.5 s; `PWNED_CHECK=off` skips it).
   Checked at signup, password change and recovery. App shows a local strength meter
   (`components/PasswordStrength.tsx`). The app trims passwords before sending (login does too).
+- **Sign-in screen** (`app/login.tsx`): big "Continue with Google" (`components/GoogleSignInButton.tsx`,
+  expo-auth-session ID-token flow; web popup returns to `/login`, closed by `WebBrowser.maybeCompleteAuthSession()`
+  in `_layout.tsx`), "Use email instead" (`app/email.tsx`; only shown when `GET /api/auth/options` says
+  email is on), and a small link to username + password (`app/password-login.tsx`, `app/signup.tsx`).
+  Server: `POST /api/auth/google {idToken}` verifies the JWT itself (`auth/google.ts`: Google's JWKS,
+  RS256, iss, aud ∈ `GOOGLE_CLIENT_ID`, exp); `POST /api/auth/email/start|verify` (`auth/emailCode.ts`:
+  Brevo, codes in memory, hashed, 10 min, 5 tries). A known account gets a session; a new person gets
+  `{needsUsername, signupToken, suggestion}` (`auth/signupToken.ts`, HMAC, 30 min) → `app/choose-username.tsx`
+  (live `POST /auth/username-check`) → `POST /auth/complete` creates the account with **no password**
+  (`users.password_hash` nullable; `google_sub` / `email` have unique *indexes*, not constraints:
+  drizzle-kit push prompts before adding a constraint to a non-empty table, which would stall Render's
+  build). A verified Google email matching an email-code account links to it. `user.hasPassword` /
+  `hasGoogle`; such accounts can "Add a password" (password route skips the current one) and have no
+  recovery code until they do. The email is never returned to the app.
 - **Change password** `POST /api/auth/password {currentPassword,newPassword}` and **sign out other
   devices** `POST /api/auth/logout-others` (both keep the current session, delete the rest). Wrong
   passwords on these answer **403, not 401**: the app signs out on any 401.

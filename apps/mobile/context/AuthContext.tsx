@@ -14,9 +14,18 @@ export type User = {
   isPrivate: boolean;
   /** A recovery code exists for "Forgot password?" (the code itself is never stored). */
   hasRecoveryCode?: boolean;
+  /** False for Google / email-code accounts until they add a password. */
+  hasPassword?: boolean;
+  hasGoogle?: boolean;
 };
 
 type AuthResult = { success: boolean; error?: string };
+
+/** Proved who they are (Google or an emailed code) but has no account yet: pick a username next. */
+export type PendingSignup = { signupToken: string; suggestion: string; via: 'google' | 'email' };
+/** Signed in, or needs a username (`pendingSignup` is set and the app goes to /choose-username). */
+type IdentityResult = AuthResult & { needsUsername?: boolean };
+type IdentityResponse = { token: string; user: User } | { needsUsername: true; signupToken: string; suggestion: string };
 
 export type AuthContextType = {
   user: User | null;
@@ -37,6 +46,16 @@ export type AuthContextType = {
   /** Makes a new recovery code (the old one stops working) and shows it. */
   createRecoveryCode: (password: string) => Promise<AuthResult>;
   signOutOtherDevices: () => Promise<AuthResult>;
+  /** Continue with Google: a Google ID token from the sign-in popup. */
+  signInWithGoogle: (idToken: string) => Promise<IdentityResult>;
+  /** Use email instead: sends a 6-digit code. */
+  sendEmailCode: (email: string) => Promise<AuthResult>;
+  verifyEmailCode: (email: string, code: string) => Promise<IdentityResult>;
+  pendingSignup: PendingSignup | null;
+  cancelPendingSignup: () => void;
+  checkUsername: (username: string) => Promise<{ available: boolean; error?: string }>;
+  /** Creates the account with the picked username and signs in. */
+  completeSignup: (username: string) => Promise<AuthResult>;
 };
 
 export const MIN_PASSWORD = 8;
@@ -165,7 +184,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const changePassword = useCallback(async (currentPassword: string, newPassword: string): Promise<AuthResult> => {
     try {
-      await apiFetch('/api/auth/password', { body: { currentPassword, newPassword } });
+      const r = await apiFetch<{ user?: User }>('/api/auth/password', {
+        body: currentPassword ? { currentPassword, newPassword } : { newPassword },
+      });
+      if (r.user) { setUser(r.user); await cacheUser(r.user); }
       return { success: true };
     } catch (e) {
       return { success: false, error: messageOf(e) };
@@ -192,6 +214,70 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { success: false, error: messageOf(e) };
     }
   }, []);
+
+  const [pendingSignup, setPendingSignup] = useState<PendingSignup | null>(null);
+
+  const handleIdentity = useCallback(async (r: IdentityResponse, via: PendingSignup['via']): Promise<IdentityResult> => {
+    if ('token' in r) {
+      setPendingSignup(null);
+      await startSession(r);
+      return { success: true };
+    }
+    setPendingSignup({ signupToken: r.signupToken, suggestion: r.suggestion, via });
+    return { success: true, needsUsername: true };
+  }, [startSession]);
+
+  const signInWithGoogle = useCallback(async (idToken: string): Promise<IdentityResult> => {
+    try {
+      return await handleIdentity(await apiFetch<IdentityResponse>('/api/auth/google', { body: { idToken }, auth: false }), 'google');
+    } catch (e) {
+      return { success: false, error: messageOf(e) };
+    }
+  }, [handleIdentity]);
+
+  const sendEmailCode = useCallback(async (email: string): Promise<AuthResult> => {
+    try {
+      await apiFetch('/api/auth/email/start', { body: { email: email.trim() }, auth: false });
+      return { success: true };
+    } catch (e) {
+      return { success: false, error: messageOf(e) };
+    }
+  }, []);
+
+  const verifyEmailCode = useCallback(async (email: string, code: string): Promise<IdentityResult> => {
+    try {
+      const r = await apiFetch<IdentityResponse>('/api/auth/email/verify', { body: { email: email.trim(), code: code.trim() }, auth: false });
+      return await handleIdentity(r, 'email');
+    } catch (e) {
+      return { success: false, error: messageOf(e) };
+    }
+  }, [handleIdentity]);
+
+  const checkUsername = useCallback(async (username: string) => {
+    if (!pendingSignup) return { available: false, error: 'Start again with Google or email.' };
+    try {
+      return await apiFetch<{ available: boolean; error?: string }>('/api/auth/username-check', {
+        body: { signupToken: pendingSignup.signupToken, username: normalise(username) }, auth: false,
+      });
+    } catch (e) {
+      return { available: false, error: messageOf(e) };
+    }
+  }, [pendingSignup]);
+
+  const completeSignup = useCallback(async (username: string): Promise<AuthResult> => {
+    if (!pendingSignup) return { success: false, error: 'Start again with Google or email.' };
+    const name = normalise(username);
+    if (!USERNAME_REGEX.test(name)) {
+      return { success: false, error: 'Usernames can only use letters, numbers and underscores (max 30).' };
+    }
+    try {
+      await startSession(await apiFetch('/api/auth/complete', { body: { signupToken: pendingSignup.signupToken, username: name }, auth: false }));
+      setPendingSignup(null);
+      return { success: true };
+    } catch (e) {
+      return { success: false, error: messageOf(e) };
+    }
+  }, [pendingSignup, startSession]);
 
   const signup = useCallback(async (username: string, password: string): Promise<AuthResult> => {
     const name = normalise(username);
@@ -275,6 +361,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user, isLoading, login, signup, logout, markTutorialSeen, completeOnboarding, setPrivate,
       recoveryCode, dismissRecoveryCode: () => setRecoveryCode(null),
       recover, changePassword, createRecoveryCode, signOutOtherDevices,
+      signInWithGoogle, sendEmailCode, verifyEmailCode, pendingSignup,
+      cancelPendingSignup: () => setPendingSignup(null), checkUsername, completeSignup,
     }}>
       {children}
     </AuthContext.Provider>

@@ -7,6 +7,7 @@ import {
 } from "@expo-google-fonts/inter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter, useSegments } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
 import { View } from "react-native";
@@ -24,6 +25,13 @@ SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient();
 
+// Screens for signed-out people.
+const AUTH_SCREENS = new Set(['login', 'password-login', 'email', 'choose-username', 'signup', 'recover']);
+
+// Google sign-in on web opens a popup that comes back to /login: this hands the result to the
+// opener and closes the popup. Runs before anything renders so the redirect can't drop it.
+WebBrowser.maybeCompleteAuthSession();
+
 function AuthGate({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useAuth();
   const segments = useSegments();
@@ -32,7 +40,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (isLoading) return;
 
-    const inAuthGroup = segments[0] === 'login' || segments[0] === 'signup' || segments[0] === 'recover';
+    const inAuthGroup = AUTH_SCREENS.has(segments[0] ?? '');
     const inOnboarding = segments[0] === 'onboarding';
 
     if (!user && !inAuthGroup) {
@@ -67,6 +75,9 @@ function RootLayoutNav() {
           }}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="login" options={{ headerShown: false, animation: 'fade' }} />
+            <Stack.Screen name="password-login" options={{ headerShown: false, animation: 'slide_from_right' }} />
+            <Stack.Screen name="email" options={{ headerShown: false, animation: 'slide_from_right' }} />
+            <Stack.Screen name="choose-username" options={{ headerShown: false, animation: 'slide_from_right', gestureEnabled: false }} />
             <Stack.Screen name="signup" options={{ headerShown: false, animation: 'slide_from_right' }} />
             <Stack.Screen name="recover" options={{ headerShown: false, animation: 'slide_from_right' }} />
             <Stack.Screen name="party/[id]" options={{ headerShown: false, animation: 'slide_from_right' }} />

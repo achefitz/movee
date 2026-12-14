@@ -6,7 +6,7 @@ import { MIN_PASSWORD, useAuth } from '../context/AuthContext';
 import { confirmAction } from '../utils/confirm';
 import { PasswordStrength } from './PasswordStrength';
 
-type Sheet = 'password' | 'code' | null;
+type Sheet = 'password' | 'add' | 'code' | null;
 
 /** Profile → Account & security: change password, recovery code, sign out other devices. */
 export function AccountSecurity() {
@@ -20,7 +20,17 @@ export function AccountSecurity() {
       setNote(r.success ? 'Signed out of every other device.' : r.error ?? 'Try again.');
     });
 
-  const rows: Array<{ icon: keyof typeof Ionicons.glyphMap; title: string; sub: string; warn?: boolean; onPress: () => void }> = [
+  // Google / email-code accounts start without a password (and don't need a recovery code).
+  const noPassword = user?.hasPassword === false;
+  type Row = { icon: keyof typeof Ionicons.glyphMap; title: string; sub: string; warn?: boolean; onPress: () => void };
+  const rows: Row[] = noPassword ? [
+    {
+      icon: 'key-outline', title: 'Add a password',
+      sub: `You sign in with ${user?.hasGoogle ? 'Google' : 'an emailed code'}. A password lets you also log in with your username.`,
+      onPress: () => setSheet('add'),
+    },
+    { icon: 'phone-portrait-outline', title: 'Sign out of other devices', sub: 'Everywhere except this one', onPress: signOutOthers },
+  ] : [
     { icon: 'key-outline', title: 'Change password', sub: 'Signs you out on your other devices', onPress: () => setSheet('password') },
     {
       icon: 'shield-checkmark-outline',
@@ -55,7 +65,7 @@ export function AccountSecurity() {
   );
 }
 
-function PasswordSheet({ mode, onClose, onDone }: { mode: 'password' | 'code'; onClose: () => void; onDone: (msg: string) => void }) {
+function PasswordSheet({ mode, onClose, onDone }: { mode: 'password' | 'add' | 'code'; onClose: () => void; onDone: (msg: string) => void }) {
   const { changePassword, createRecoveryCode } = useAuth();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -66,18 +76,20 @@ function PasswordSheet({ mode, onClose, onDone }: { mode: 'password' | 'code'; o
 
   const submit = async () => {
     setError('');
-    if (!current.trim()) return setError(mode === 'password' ? 'Enter your current password.' : 'Enter your password.');
-    if (mode === 'password') {
+    if (mode !== 'add' && !current.trim()) return setError(mode === 'password' ? 'Enter your current password.' : 'Enter your password.');
+    if (mode !== 'code') {
       if (next.trim().length < MIN_PASSWORD) return setError(`Your new password must be at least ${MIN_PASSWORD} characters.`);
       if (next.trim() !== confirm.trim()) return setError("The new passwords don't match.");
     }
     setBusy(true);
-    const r = mode === 'password'
-      ? await changePassword(current.trim(), next.trim())
-      : await createRecoveryCode(current.trim());
+    const r = mode === 'code'
+      ? await createRecoveryCode(current.trim())
+      : await changePassword(mode === 'add' ? '' : current.trim(), next.trim());
     setBusy(false);
     if (!r.success) return setError(r.error ?? 'Something went wrong.');
-    onDone(mode === 'password' ? 'Password changed. Your other devices were signed out.' : 'New recovery code created.');
+    onDone(mode === 'password' ? 'Password changed. Your other devices were signed out.'
+      : mode === 'add' ? 'Password added. You can now also log in with your username.'
+      : 'New recovery code created.');
   };
 
   const field = (label: string, value: string, set: (v: string) => void, autoComplete: 'current-password' | 'new-password', last = false) => (
@@ -104,7 +116,7 @@ function PasswordSheet({ mode, onClose, onDone }: { mode: 'password' | 'code'; o
       <View style={styles.overlay}>
         <View style={styles.sheet}>
           <View style={styles.sheetHead}>
-            <Text style={styles.sheetTitle}>{mode === 'password' ? 'Change password' : 'Recovery code'}</Text>
+            <Text style={styles.sheetTitle}>{mode === 'password' ? 'Change password' : mode === 'add' ? 'Add a password' : 'Recovery code'}</Text>
             <TouchableOpacity onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
               <Ionicons name="close" size={24} color={Colors.textSecondary} />
             </TouchableOpacity>
@@ -114,12 +126,12 @@ function PasswordSheet({ mode, onClose, onDone }: { mode: 'password' | 'code'; o
               Enter your password to make a new recovery code. It's shown once; any older code stops working.
             </Text>
           )}
-          {field(mode === 'password' ? 'Current password' : 'Password', current, setCurrent, 'current-password', mode === 'code')}
-          {mode === 'password' && (
+          {mode !== 'add' && field(mode === 'password' ? 'Current password' : 'Password', current, setCurrent, 'current-password', mode === 'code')}
+          {mode !== 'code' && (
             <>
-              {field('New password', next, setNext, 'new-password')}
+              {field(mode === 'add' ? 'Password' : 'New password', next, setNext, 'new-password')}
               <PasswordStrength password={next.trim()} />
-              {field('Confirm new password', confirm, setConfirm, 'new-password', true)}
+              {field(mode === 'add' ? 'Confirm password' : 'Confirm new password', confirm, setConfirm, 'new-password', true)}
             </>
           )}
           <TouchableOpacity onPress={() => setShow(v => !v)} style={styles.showBtn} accessibilityRole="button">
@@ -129,7 +141,7 @@ function PasswordSheet({ mode, onClose, onDone }: { mode: 'password' | 'code'; o
           {!!error && <Text style={styles.error}>{error}</Text>}
           <TouchableOpacity style={[styles.primary, busy && { opacity: 0.7 }]} onPress={submit} disabled={busy} accessibilityRole="button">
             {busy ? <ActivityIndicator color="#000" /> : (
-              <Text style={styles.primaryText}>{mode === 'password' ? 'Change password' : 'Make a new code'}</Text>
+              <Text style={styles.primaryText}>{mode === 'password' ? 'Change password' : mode === 'add' ? 'Add password' : 'Make a new code'}</Text>
             )}
           </TouchableOpacity>
         </View>

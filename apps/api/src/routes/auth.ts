@@ -5,6 +5,9 @@ import { getDummyHash, hashPassword, hashToken, newSessionToken, verifyPassword 
 import { forgetSession, forgetUser, requireAuth, SESSION_DAYS } from '../auth/middleware';
 import { RateLimiter } from '../auth/rateLimit';
 import { MAX_PASSWORD, MIN_PASSWORD, newRecoveryCode, normaliseRecoveryCode, passwordProblem } from '../auth/passwordPolicy';
+import { checkEmailCode, EMAIL_RE, emailConfigured, sendEmailCode } from '../auth/emailCode';
+import { googleConfigured, verifyGoogleIdToken } from '../auth/google';
+import { makeSignupToken, readSignupToken, type SignupClaim } from '../auth/signupToken';
 import type { User } from '../auth/store';
 import { getAuthStore } from '../lib/stores';
 import { logger } from '../lib/logger';
@@ -23,14 +26,18 @@ export function normaliseUsername(raw: string): string {
 const Username = z.string().max(40).transform(normaliseUsername);
 const Password = z.string().min(1).max(MAX_PASSWORD);
 const Credentials = z.object({ username: Username, password: Password });
-const ChangePassword = z.object({ currentPassword: Password, newPassword: Password });
+// currentPassword may be left out by accounts that don't have one yet (Google / email sign-in).
+const ChangePassword = z.object({ currentPassword: Password.optional(), newPassword: Password });
 const PasswordOnly = z.object({ password: Password });
 const Recover = z.object({ username: Username, code: z.string().min(4).max(40), newPassword: Password });
 
 // Slow down guessing: per IP and per target username; signups per IP.
-const loginByIp = new RateLimiter(20, 15 * 60_000);
+const loginByIp = new RateLimiter(Number(process.env.LOGIN_LIMIT_PER_IP) || 20, 15 * 60_000);
 const loginByUser = new RateLimiter(8, 15 * 60_000);
 const signupByIp = new RateLimiter(Number(process.env.SIGNUP_LIMIT_PER_HOUR) || 10, 60 * 60_000);
+// Emailed codes: sends per IP and per address, and wrong codes per IP.
+const emailSendByIp = new RateLimiter(10, 60 * 60_000);
+const emailSendByAddress = new RateLimiter(5, 60 * 60_000);
 
 const ipOf = (req: Request) => req.ip ?? req.socket.remoteAddress ?? 'unknown';
 
@@ -96,7 +103,8 @@ router.post('/login', async (req, res, next) => {
     const found = await store.findByUsername(username);
     // Always run one hash so a missing user costs the same time as a wrong password.
     const ok = await verifyPassword(password, found?.passwordHash ?? await getDummyHash());
-    if (!found || !ok) {
+    // Google / email accounts without a password can't log in with one (the dummy never matches).
+    if (!found || !found.passwordHash || !ok) {
       loginByIp.hit(ip);
       loginByUser.hit(userKey);
       return void res.status(401).json({ error: 'Incorrect username or password.' });
@@ -122,7 +130,9 @@ router.post('/password', requireAuth, async (req, res, next) => {
     if (wait) return tooMany(res, wait);
     const store = await getAuthStore();
     const found = await store.findByUsername(me.username);
-    if (!found || !(await verifyPassword(currentPassword, found.passwordHash))) {
+    if (!found) return void res.status(403).json({ error: 'Your current password is incorrect.' });
+    // An account without a password (Google / email sign-in) can add one.
+    if (found.passwordHash && !(currentPassword && await verifyPassword(currentPassword, found.passwordHash))) {
       loginByUser.hit(key);
       return void res.status(403).json({ error: 'Your current password is incorrect.' });
     }
@@ -132,8 +142,8 @@ router.post('/password', requireAuth, async (req, res, next) => {
     await store.setPasswordHash(me.id, await hashPassword(newPassword));
     await store.deleteUserSessions(me.id, req.sessionTokenHash);
     forgetUser(me.id);
-    logger.info({ userId: me.id }, 'password changed');
-    res.json({ ok: true });
+    logger.info({ userId: me.id, added: !found.passwordHash }, 'password changed');
+    res.json({ ok: true, user: { ...me, hasPassword: true } });
   } catch (err) {
     next(err);
   }
@@ -149,7 +159,7 @@ router.post('/recovery-code', requireAuth, async (req, res, next) => {
     const wait = loginByUser.retryAfter(key);
     if (wait) return tooMany(res, wait);
     const found = await (await getAuthStore()).findByUsername(me.username);
-    if (!found || !(await verifyPassword(parsed.data.password, found.passwordHash))) {
+    if (!found || !found.passwordHash || !(await verifyPassword(parsed.data.password, found.passwordHash))) {
       loginByUser.hit(key);
       return void res.status(403).json({ error: 'That password is incorrect.' });
     }
@@ -189,6 +199,169 @@ router.post('/recover', async (req, res, next) => {
     const { passwordHash: _p, recoveryCodeHash: _r, ...user } = found;
     logger.info({ userId: found.id }, 'password reset with recovery code');
     res.json({ ...(await startSession({ ...user, hasRecoveryCode: true })), recoveryCode });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ------------------------------------------------------------------ Google / emailed-code sign-in
+// Both prove who someone is; a known account signs straight in, a new one gets a signupToken
+// and picks a username (POST /complete). These accounts have no password until they add one.
+
+router.get('/options', (_req, res) => {
+  res.json({ google: googleConfigured(), email: emailConfigured() });
+});
+
+/** A free username from a name or email: letters, digits and _ only, numbered if taken. */
+async function suggestUsername(from: string | null): Promise<string> {
+  const store = await getAuthStore();
+  let base = (from ?? '').normalize('NFKD').replace(/[^\w\s.-]/g, '').trim()
+    .replace(/[\s.-]+/g, '_').replace(/[^A-Za-z0-9_]/g, '').replace(/^_+|_+$/g, '').slice(0, 20).toLowerCase();
+  if (base.length < 3) base = 'moviefan';
+  for (let i = 0; i < 20; i++) {
+    const name = `@${i === 0 ? base : `${base}${i < 10 ? i + 1 : Math.floor(Math.random() * 9000) + 1000}`}`;
+    if (!(await store.findByUsername(name))) return name;
+  }
+  return `@${base}${Date.now() % 100000}`;
+}
+
+async function signInOrAskUsername(res: Response, existing: User | null, claim: SignupClaim, hint: string | null) {
+  if (existing) return void res.json(await startSession(existing));
+  res.json({ needsUsername: true, signupToken: makeSignupToken(claim), suggestion: await suggestUsername(hint) });
+}
+
+const GoogleBody = z.object({ idToken: z.string().min(20).max(8192) });
+
+router.post('/google', async (req, res, next) => {
+  try {
+    if (!googleConfigured()) return void res.status(503).json({ error: "Google sign-in isn't set up yet." });
+    const parsed = GoogleBody.safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ error: 'Missing Google sign-in.' });
+    const ip = ipOf(req);
+    const wait = loginByIp.retryAfter(ip);
+    if (wait) return tooMany(res, wait);
+    const g = await verifyGoogleIdToken(parsed.data.idToken);
+    if (!g) {
+      loginByIp.hit(ip);
+      return void res.status(401).json({ error: "Google sign-in didn't work. Try again." });
+    }
+    const store = await getAuthStore();
+    let user = await store.findByGoogleSub(g.sub);
+    // Same verified email as an account made with an emailed code: that's this person, link it.
+    if (!user && g.email) {
+      const byEmail = await store.findByEmail(g.email);
+      if (byEmail) {
+        await store.linkGoogle(byEmail.id, g.sub, g.email);
+        forgetUser(byEmail.id);
+        user = { ...byEmail, hasGoogle: true };
+      }
+    }
+    await signInOrAskUsername(res, user, { kind: 'google', sub: g.sub, email: g.email, name: g.name },
+      g.name ?? g.email?.split('@')[0] ?? null);
+  } catch (err) {
+    next(err);
+  }
+});
+
+const EmailBody = z.object({ email: z.string().trim().toLowerCase().max(254).regex(EMAIL_RE) });
+const EmailVerify = EmailBody.extend({ code: z.string().trim().regex(/^\d{6}$/) });
+
+router.post('/email/start', async (req, res, next) => {
+  try {
+    if (!emailConfigured()) return void res.status(503).json({ error: "Email sign-in isn't set up yet." });
+    const parsed = EmailBody.safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ error: 'Enter a valid email address.' });
+    const { email } = parsed.data;
+    const ip = ipOf(req);
+    const wait = Math.max(emailSendByIp.retryAfter(ip), emailSendByAddress.retryAfter(email));
+    if (wait) return tooMany(res, wait);
+    emailSendByIp.hit(ip);
+    emailSendByAddress.hit(email);
+    try {
+      await sendEmailCode(email);
+    } catch {
+      return void res.status(502).json({ error: "Couldn't send the email. Try again in a minute." });
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/email/verify', async (req, res, next) => {
+  try {
+    if (!emailConfigured()) return void res.status(503).json({ error: "Email sign-in isn't set up yet." });
+    const parsed = EmailVerify.safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ error: 'Enter the 6-digit code from the email.' });
+    const { email, code } = parsed.data;
+    const ip = ipOf(req);
+    const wait = loginByIp.retryAfter(ip);
+    if (wait) return tooMany(res, wait);
+    if (!checkEmailCode(email, code)) {
+      loginByIp.hit(ip);
+      return void res.status(401).json({ error: "That code isn't right, or it expired. Check the email or send a new one." });
+    }
+    const store = await getAuthStore();
+    await signInOrAskUsername(res, await store.findByEmail(email), { kind: 'email', email }, email.split('@')[0]);
+  } catch (err) {
+    next(err);
+  }
+});
+
+const Complete = z.object({ signupToken: z.string().min(10).max(4096), username: Username });
+
+function usernameProblem(username: string): string | null {
+  return USERNAME_RE.test(username) ? null : 'Usernames can only use letters, numbers and underscores (max 30).';
+}
+
+// Live check while picking a username (only for someone holding a signupToken).
+router.post('/username-check', async (req, res, next) => {
+  try {
+    const parsed = Complete.safeParse(req.body);
+    if (!parsed.success || !readSignupToken(parsed.data.signupToken)) {
+      return void res.status(400).json({ error: 'Start again with Google or email.' });
+    }
+    const problem = usernameProblem(parsed.data.username);
+    if (problem) return void res.json({ available: false, error: problem });
+    const taken = await (await getAuthStore()).findByUsername(parsed.data.username);
+    res.json({ available: !taken, error: taken ? 'That username is taken.' : undefined });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/complete', async (req, res, next) => {
+  try {
+    const parsed = Complete.safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ error: 'Pick a username.' });
+    const claim = readSignupToken(parsed.data.signupToken);
+    if (!claim) return void res.status(400).json({ error: 'That took too long. Start again with Google or email.' });
+    const { username } = parsed.data;
+    const problem = usernameProblem(username);
+    if (problem) return void res.status(400).json({ error: problem });
+
+    const store = await getAuthStore();
+    // Already finished on another tab/device: just sign in.
+    const already = claim.kind === 'google' ? await store.findByGoogleSub(claim.sub) : await store.findByEmail(claim.email);
+    if (already) return void res.json(await startSession(already));
+
+    const ip = ipOf(req);
+    const wait = signupByIp.retryAfter(ip);
+    if (wait) return tooMany(res, wait);
+    if (await store.findByUsername(username)) return void res.status(409).json({ error: 'That username is taken.' });
+    const created = await store.createUser({
+      id: randomUUID(), username, passwordHash: null,
+      googleSub: claim.kind === 'google' ? claim.sub : null,
+      email: claim.email,
+    });
+    if (!created) {
+      // Lost a race for the username, or the email belongs to a password account made meanwhile.
+      if (await store.findByUsername(username)) return void res.status(409).json({ error: 'That username is taken.' });
+      return void res.status(409).json({ error: 'That email is already on an account. Log in with it instead.' });
+    }
+    signupByIp.hit(ip);
+    logger.info({ userId: created.id, via: claim.kind }, 'account created');
+    res.status(201).json(await startSession(created));
   } catch (err) {
     next(err);
   }
