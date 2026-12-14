@@ -12,6 +12,26 @@ router.use(requireAuth);
 
 const LIST_LIMIT = 200;
 
+/**
+ * GET /api/users?q=ac: accounts matching what's typed (find-people search), each with how
+ * you're connected. Usernames are public; nothing else about the account is returned here.
+ */
+router.get('/', async (req, res, next) => {
+  try {
+    const text = String(req.query.q ?? '').trim().toLowerCase().replace(/^@/, '');
+    if (!text || text.length > 30 || !/^[a-z0-9_]+$/.test(text)) return void res.json({ users: [] });
+    const store = await getAuthStore();
+    const me = req.user!.id;
+    const found = (await store.searchUsers(text, 11)).filter(u => u.id !== me).slice(0, 10);
+    const users = await Promise.all(found.map(async u => {
+      const [mine, theirs] = await Promise.all([store.followStatus(me, u.id), store.followStatus(u.id, me)]);
+      return { username: u.username, isPrivate: u.isPrivate, followStatus: mine, followsYou: theirs === 'accepted' };
+    }));
+    res.set('Cache-Control', 'no-store');
+    res.json({ users });
+  } catch (err) { next(err); }
+});
+
 router.get('/:username', async (req, res, next) => {
   try {
     const name = normaliseUsername(req.params.username);

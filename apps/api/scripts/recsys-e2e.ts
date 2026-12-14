@@ -844,6 +844,26 @@ try {
     ok('plain titles stay title searches (even ones containing "movie"); a bare name shows that person\'s titles');
   }
 
+  // 22. Find people by typing part of a username
+  {
+    const fT = await tokenFor('finder_ac');
+    for (const n of ['achefitz_x', 'acorn_fan', 'zz_maca']) await tokenFor(n);
+    await call('POST', `${root}/follows`, { username: 'acorn_fan' }, fT);
+    const find = async (q: string, t = fT) => (await call('GET', `${root}/users?q=${encodeURIComponent(q)}`, undefined, t)).body.users as any[];
+    const ac = await find('ac');
+    const names = ac.map(u => u.username);
+    assert.ok(names.includes('@achefitz_x') && names.includes('@acorn_fan'), 'prefix matches');
+    assert.ok(names.indexOf('@acorn_fan') < names.indexOf('@zz_maca') || !names.includes('@zz_maca'), 'starts-with before contains');
+    assert.ok(names.includes('@zz_maca'), '"ac" inside a name matches too');
+    assert.ok(!names.includes('@finder_ac'), 'you are not in your own results');
+    assert.equal(ac.find(u => u.username === '@acorn_fan').followStatus, 'accepted');
+    assert.equal(ac.find(u => u.username === '@achefitz_x').followStatus, null);
+    assert.deepEqual((await find('@ACH')).map(u => u.username)[0], '@achefitz_x', 'case and @ ignored');
+    assert.equal((await find('a%')).length, 0, 'odd characters return nothing');
+    assert.equal((await call('GET', `${root}/users?q=ac`)).status, 401);
+    ok(`find people: "ac" → ${names.slice(0, 4).join(', ')} (starts-with first, then contains; shows follow status)`);
+  }
+
   // 13. Varied first decks + onboarding "show more"
   const firsts = await Promise.all(['fresh_a', 'fresh_b', 'fresh_c'].map(async n => (await post('/deck', { userId: n, limit: 15 })).body.items.map((i: any) => i.key) as string[]));
   const overlap = (a: string[], b: string[]) => a.filter(k => b.includes(k)).length / a.length;

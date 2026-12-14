@@ -25,6 +25,8 @@ type Friend = {
 
 type FriendEvent = { item: MediaItem; action: 'liked' | 'watched'; timestamp: number; friendUsername: string };
 
+type UserMatch = { username: string; isPrivate: boolean; followStatus: 'accepted' | 'pending' | null; followsYou: boolean };
+
 type FollowLists = { following: Friend[]; followers: Friend[]; requests: Friend[] };
 
 // Follows live on the server. You see likes/watches of accounts you follow once they're
@@ -69,6 +71,10 @@ export default function SocialScreen() {
   const [inputUsername, setInputUsername] = useState('');
   const [addError, setAddError] = useState('');
   const [addSuccess, setAddSuccess] = useState('');
+  // Find people: accounts matching what's typed, shown under the box as you type.
+  const [matches, setMatches] = useState<UserMatch[]>([]);
+  const [matching, setMatching] = useState(false);
+  const [matchedFor, setMatchedFor] = useState('');
   const [loadingFriends, setLoadingFriends] = useState(true);
   const [activityModalVisible, setActivityModalVisible] = useState(false);
   const [selectedTitle, setSelectedTitle] = useState<MediaItem | null>(null);
@@ -101,6 +107,36 @@ export default function SocialScreen() {
     setFollowers(lists.followers);
     setRequests(lists.requests);
     setFriendActivity(events);
+  }, []);
+
+  useEffect(() => {
+    const text = inputUsername.trim().replace(/^@/, '');
+    if (!text) { setMatches([]); setMatching(false); setMatchedFor(''); return; }
+    setMatching(true);
+    const ctrl = new AbortController();
+    const t = setTimeout(async () => {
+      try {
+        const r = await apiFetch<{ users: UserMatch[] }>(`/api/users?q=${encodeURIComponent(text)}`, { signal: ctrl.signal });
+        if (!ctrl.signal.aborted) { setMatches(r.users); setMatchedFor(text); }
+      } catch {
+        if (!ctrl.signal.aborted) setMatches([]);
+      } finally {
+        if (!ctrl.signal.aborted) setMatching(false);
+      }
+    }, 200);
+    return () => { clearTimeout(t); ctrl.abort(); };
+  }, [inputUsername]);
+
+  const followFromSearch = useCallback(async (m: UserMatch) => {
+    setAddError('');
+    try {
+      const { follow } = await apiFetch<{ follow: Friend }>('/api/follows', { body: { username: m.username } });
+      setFriends(prev => [...prev.filter(f => f.username !== follow.username), follow]);
+      setMatches(prev => prev.map(x => x.username === m.username ? { ...x, followStatus: follow.status } : x));
+      if (follow.status === 'accepted') setFriendActivity(await loadFriendsActivity());
+    } catch (e) {
+      setAddError(e instanceof ApiError ? e.message : "Couldn't reach the server. Try again.");
+    }
   }, []);
 
   const handleAddFriend = useCallback(async () => {
@@ -195,21 +231,62 @@ export default function SocialScreen() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Follow someone</Text>
           <View style={styles.inputRow}>
+            <Ionicons name="search" size={17} color={Colors.textMuted} style={styles.searchIcon} />
             <TextInput
-              style={styles.input}
-              placeholder="@username"
+              style={[styles.input, styles.inputWithIcon]}
+              placeholder="Search by username"
               placeholderTextColor={Colors.textMuted}
               value={inputUsername}
               onChangeText={t => { setInputUsername(t); setAddError(''); setAddSuccess(''); }}
               autoCapitalize="none"
               autoCorrect={false}
               onSubmitEditing={handleAddFriend}
-              returnKeyType="done"
+              returnKeyType="search"
+              accessibilityLabel="Search people by username"
             />
-            <TouchableOpacity style={styles.addButton} onPress={handleAddFriend} activeOpacity={0.8}>
-              <Text style={styles.addButtonText}>Follow</Text>
-            </TouchableOpacity>
+            {matching ? <ActivityIndicator size="small" color={Colors.accent} style={styles.searchSpinner} /> : null}
           </View>
+          {!!inputUsername.trim().replace(/^@/, '') && (
+            <View style={styles.matches}>
+              {matches.map(m => {
+                const label = m.followStatus === 'accepted' ? 'Following' : m.followStatus === 'pending' ? 'Requested' : m.followsYou ? 'Follow back' : 'Follow';
+                return (
+                  <View key={m.username} style={styles.matchRow}>
+                    <TouchableOpacity
+                      style={styles.profileLink}
+                      onPress={() => openProfile(m.username)}
+                      activeOpacity={0.7}
+                      accessibilityRole="button"
+                      accessibilityLabel={`View ${m.username}'s profile`}
+                    >
+                      <View style={styles.friendAvatar}>
+                        <Text style={styles.friendAvatarText}>{m.username[1]?.toUpperCase() ?? '?'}</Text>
+                      </View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <View style={styles.matchNameRow}>
+                          <Text style={[styles.friendName, styles.matchName]} numberOfLines={1}>{m.username}</Text>
+                          {m.isPrivate && <Ionicons name="lock-closed" size={12} color={Colors.textMuted} />}
+                        </View>
+                        {m.followsYou && <Text style={styles.matchSub}>Follows you</Text>}
+                      </View>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.matchBtn, m.followStatus && styles.matchBtnDone]}
+                      onPress={() => (m.followStatus ? openProfile(m.username) : followFromSearch(m))}
+                      activeOpacity={0.8}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${label} ${m.username}`}
+                    >
+                      <Text style={[styles.matchBtnText, m.followStatus && styles.matchBtnTextDone]}>{label}</Text>
+                    </TouchableOpacity>
+                  </View>
+                );
+              })}
+              {!matching && matchedFor === inputUsername.trim().replace(/^@/, '').toLowerCase() && matches.length === 0 && (
+                <Text style={styles.emptySmall}>No accounts match “{inputUsername.trim()}”.</Text>
+              )}
+            </View>
+          )}
           {!!addError && <Text style={styles.errorText}>{addError}</Text>}
           {!!addSuccess && <Text style={styles.successText}>{addSuccess}</Text>}
         </View>
@@ -456,8 +533,24 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     letterSpacing: 0.2,
   },
+  searchIcon: { position: 'absolute', left: 14, zIndex: 1 },
+  inputWithIcon: { paddingLeft: 40 },
+  searchSpinner: { position: 'absolute', right: 14 },
+  matches: { marginTop: 8, borderRadius: 14, backgroundColor: Colors.bgCard, borderWidth: 1, borderColor: Colors.border, overflow: 'hidden' },
+  matchRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.border,
+  },
+  matchNameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  matchName: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
+  matchSub: { color: Colors.textMuted, fontSize: 12, marginTop: 1 },
+  matchBtn: { backgroundColor: Colors.accent, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16 },
+  matchBtnDone: { backgroundColor: 'transparent', borderWidth: 1, borderColor: Colors.border },
+  matchBtnText: { color: '#000', fontWeight: '800', fontSize: 13 },
+  matchBtnTextDone: { color: Colors.textSecondary },
   inputRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 10,
   },
   input: {
@@ -470,18 +563,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     borderWidth: 1,
     borderColor: Colors.border,
-  },
-  addButton: {
-    backgroundColor: Colors.accent,
-    borderRadius: 12,
-    paddingHorizontal: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  addButtonText: {
-    color: '#000',
-    fontWeight: '700',
-    fontSize: 15,
   },
   errorText: {
     color: Colors.skip,
@@ -500,7 +581,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingVertical: 12,
   },
-  profileLink: { flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 },
+  profileLink: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 0 },
   friendRow: {
     flexDirection: 'row',
     alignItems: 'center',

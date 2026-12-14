@@ -20,6 +20,11 @@ export interface AuthStore {
   createUser(u: { id: string; username: string; passwordHash: string }): Promise<User | null>;
   findByUsername(username: string): Promise<UserWithHash | null>;
   findById(id: string): Promise<User | null>;
+  /**
+   * Accounts whose username starts with `text` (then ones containing it), shortest first.
+   * `text` is lowercase without the "@".
+   */
+  searchUsers(text: string, limit: number): Promise<User[]>;
   setTutorialSeen(id: string, seen: boolean): Promise<void>;
   /** Saves onboarding answers and marks onboarding done. */
   completeOnboarding(id: string, favoriteGenres: number[]): Promise<void>;
@@ -75,7 +80,7 @@ const pub = (u: UserRow): User => ({
 // ------------------------------------------------------------------ Postgres
 
 export async function createPgAuthStore(): Promise<AuthStore> {
-  const { db, users, sessions, friends, and, eq, gt, lt, ne } = await import('@movee/db');
+  const { db, users, sessions, friends, and, eq, gt, lt, ne, like, asc, sql } = await import('@movee/db');
 
   return {
     async createUser(u) {
@@ -88,6 +93,15 @@ export async function createPgAuthStore(): Promise<AuthStore> {
     async findByUsername(username) {
       const [r] = await db.select().from(users).where(eq(users.usernameLower, username.toLowerCase())).limit(1);
       return r ? { ...pub(r), passwordHash: r.passwordHash, recoveryCodeHash: r.recoveryCodeHash ?? null } : null;
+    },
+    async searchUsers(text, limit) {
+      const esc = text.replace(/[\\%_]/g, m => `\\${m}`);
+      const order = [asc(sql`length(${users.usernameLower})`), asc(users.usernameLower)];
+      const starts = await db.select().from(users).where(like(users.usernameLower, `@${esc}%`)).orderBy(...order).limit(limit);
+      if (starts.length >= limit) return starts.map(pub);
+      const seen = new Set(starts.map(r => r.id));
+      const inside = await db.select().from(users).where(like(users.usernameLower, `@%${esc}%`)).orderBy(...order).limit(limit * 2);
+      return [...starts, ...inside.filter(r => !seen.has(r.id))].slice(0, limit).map(pub);
     },
     async findById(id) {
       const [r] = await db.select().from(users).where(eq(users.id, id)).limit(1);
@@ -192,6 +206,13 @@ export function createMemoryAuthStore(): AuthStore {
       return null;
     },
     async findById(id) { const u = byId.get(id); return u ? pub(u) : null; },
+    async searchUsers(text, limit) {
+      const all = [...byId.values()].map(u => ({ u, l: u.username.toLowerCase().slice(1) }));
+      const rank = (a: { l: string }, b: { l: string }) => a.l.length - b.l.length || a.l.localeCompare(b.l);
+      const starts = all.filter(x => x.l.startsWith(text)).sort(rank);
+      const inside = all.filter(x => !x.l.startsWith(text) && x.l.includes(text)).sort(rank);
+      return [...starts, ...inside].slice(0, limit).map(x => pub(x.u));
+    },
     async setTutorialSeen(id, seen) { const u = byId.get(id); if (u) u.hasSeenTutorial = seen; },
     async completeOnboarding(id, favoriteGenres) {
       const u = byId.get(id);

@@ -71,6 +71,9 @@ open items) is `docs/HANDOFF.md`.
   account is accepted at once; following a private one (`users.is_private`, toggled via PATCH
   `/api/auth/me {isPrivate}`) creates a `pending` request the owner approves/declines; going public
   accepts all pending. Activity feed and watch-party taste are only for `accepted` follows.
+  **Find people**: Social's "Follow someone" box searches as you type (`GET /api/users?q=`, 200 ms
+  debounce): usernames starting with the text first, then containing it, shortest first, max 10,
+  you excluded, with follow status / "Follows you"; `store.searchUsers` escapes LIKE wildcards.
 - **Cold start**: `service.deck()` multiplies scores by a random factor that fades out over the first
   10 swipes (varied first decks); onboarding titles are shuffled and take `exclude` for "Show more".
 - **Watchlist / Watched follow the account**: on load, `AppContext` replaces its AsyncStorage copy
