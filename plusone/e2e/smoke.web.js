@@ -28,9 +28,8 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await p.getByRole('button', { name: /^AMC Lincoln Square 13,/ }).click();
   await p.getByText('Playing here').filter({ visible: true }).first().waitFor();
   await shot('1b-theater');
-  // The list folds to the chosen theater; tap it to choose again, then all of them.
-  await p.getByRole('button', { name: /^AMC Lincoln Square 13,/ }).click();
-  await p.getByRole('button', { name: /^All \d+ nearby theaters/ }).click();
+  // The list stays put (scroll inside it); back to all of them.
+  await p.getByRole('button', { name: /^All \d+ nearby,/ }).click();
   await p.getByText('Now playing nearby').filter({ visible: true }).first().waitFor();
   // Open the film of the first group forming tonight (titles change weekly with TMDB data).
   const card = await p.getByRole('button', { name: / going$/ }).first().getAttribute('aria-label');

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check } from './icons';
 import { useToast } from './Toast';
@@ -12,10 +12,12 @@ import type { NearbyTheater } from '../lib/types';
 
 const miles = (m: number) => `${m < 10 ? m.toFixed(1) : Math.round(m)} mi`;
 
+const ROW_H = 44;
+const VISIBLE_ROWS = 4.5; // the half row shows there's more to scroll
+
 /**
- * Your ZIP, then the 10 nearest AMC theaters as a vertical list. Picking one collapses the list to
- * that theater (tap "Change" to see them all again). `onPicked(started)` says whether the server
- * began fetching that theater's showtimes for the first time.
+ * Your ZIP, then the 10 nearest AMC theaters in a short list you scroll inside, one line each.
+ * `onPicked(started)` says whether the server began fetching that theater's showtimes for the first time.
  */
 export function TheaterPicker({ onPicked }: { onPicked?: (theaterId: string | null, started: boolean) => void }) {
   const qc = useQueryClient();
@@ -25,10 +27,14 @@ export function TheaterPicker({ onPicked }: { onPicked?: (theaterId: string | nu
   const [editingZip, setEditingZip] = useState(false);
   const [zipText, setZipText] = useState('');
   const [checking, setChecking] = useState(false);
-  const [open, setOpen] = useState(place.theaterId === null);
+  const list = useRef<ScrollViewInstance>(null);
 
   const askZip = !place.zip || editingZip;
-  const selected = nearby.data?.find((n) => n.theater.id === place.theaterId) ?? null;
+  // Keep the chosen theater in view (it can be below the fold).
+  const idx = nearby.data?.findIndex((n) => n.theater.id === place.theaterId) ?? -1;
+  useEffect(() => {
+    if (idx >= 0) list.current?.scrollTo({ y: Math.max(0, (idx + 1 - 1.5) * ROW_H), animated: false });
+  }, [idx, nearby.data]);
 
   const submitZip = async () => {
     const zip = zipText.trim();
@@ -38,7 +44,6 @@ export function TheaterPicker({ onPicked }: { onPicked?: (theaterId: string | nu
       await qc.fetchQuery({ queryKey: qk.nearby(zip), queryFn: () => backend.nearbyTheaters(zip), staleTime: 24 * 3_600_000 });
       setZip(zip);
       setEditingZip(false);
-      setOpen(true);
     } catch (e) {
       toast(friendlyError(e));
     } finally {
@@ -48,7 +53,6 @@ export function TheaterPicker({ onPicked }: { onPicked?: (theaterId: string | nu
 
   const pick = (id: string | null) => {
     setTheaterPref(id);
-    setOpen(false);
     if (!id) return onPicked?.(null, false);
     backend.noteTheaterPick(id).then((started) => onPicked?.(id, started)).catch(() => onPicked?.(id, false));
   };
@@ -76,21 +80,15 @@ export function TheaterPicker({ onPicked }: { onPicked?: (theaterId: string | nu
 
       {nearby.isPending ? <Loading />
         : nearby.isError ? <ErrorView message="Couldn’t load theaters." onRetry={() => nearby.refetch()} />
-        : !open ? (
-          <View style={s.list}>
-            <Row label={selected ? selected.theater.name : `All ${nearby.data.length} nearby theaters`}
-              sub={selected ? sub(selected) : 'Films and groups at any of them'} on onPress={() => setOpen(true)}
-              right={<Text style={s.link}>Change</Text>} />
-          </View>
-        ) : (
-          <View style={s.list} accessibilityLabel="Theaters near you">
-            <Row label={`All ${nearby.data.length} nearby theaters`} sub="Films and groups at any of them"
-              on={!place.theaterId} onPress={() => pick(null)} />
+        : (
+          <ScrollView ref={list} style={s.list} nestedScrollEnabled showsVerticalScrollIndicator
+            accessibilityLabel="Theaters near you">
+            <Row label={`All ${nearby.data.length} nearby`} sub="any of them" on={!place.theaterId} onPress={() => pick(null)} />
             {nearby.data.map((n) => (
-              <Row key={n.theater.id} label={n.theater.name} sub={sub(n)} on={n.theater.id === place.theaterId}
-                onPress={() => pick(n.theater.id)} />
+              <Row key={n.theater.id} label={n.theater.name} sub={sub(n)} right={miles(n.miles)}
+                on={n.theater.id === place.theaterId} onPress={() => pick(n.theater.id)} />
             ))}
-          </View>
+          </ScrollView>
         )}
     </View>
   );
@@ -98,15 +96,13 @@ export function TheaterPicker({ onPicked }: { onPicked?: (theaterId: string | nu
 
 const sub = (n: NearbyTheater) => `${n.theater.neighborhood || [n.theater.city, n.theater.state].filter(Boolean).join(', ')} · ${miles(n.miles)}`;
 
-function Row({ label, sub: subText, on, onPress, right }: { label: string; sub: string; on: boolean; onPress: () => void; right?: React.ReactNode }) {
+function Row({ label, sub: subText, right, on, onPress }: { label: string; sub: string; right?: string; on: boolean; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${label}, ${subText}`}
-      onPress={onPress} style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]}>
-      <View style={{ flex: 1 }}>
-        <Text style={[s.name, on && !right && s.nameOn]} numberOfLines={1}>{label}</Text>
-        <Text style={s.sub} numberOfLines={1}>{subText}</Text>
-      </View>
-      {right ?? (on ? <Check size={16} color={color.acc} /> : null)}
+      onPress={onPress} style={({ pressed }) => [s.row, on && s.rowOn, pressed && { opacity: 0.7 }]}>
+      {on ? <Check size={14} color={color.acc} /> : <View style={{ width: 14 }} />}
+      <Text style={[s.name, on && s.nameOn]} numberOfLines={1}>{label}</Text>
+      {right && <Text style={s.miles}>{right}</Text>}
     </Pressable>
   );
 }
@@ -122,12 +118,15 @@ const s = StyleSheet.create({
   head: { color: color.mute, fontFamily: font.semibold, fontSize: 13, textTransform: 'uppercase', letterSpacing: 0.6 },
   hint: { color: color.mute, fontFamily: font.regular, fontSize: 13, marginTop: 6 },
   link: { color: color.acc, fontFamily: font.semibold, fontSize: 14 },
-  list: { marginTop: 10, borderWidth: 1, borderColor: color.line, borderRadius: 14, overflow: 'hidden' },
-  row: {
-    flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 14, minHeight: 56,
-    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.line, backgroundColor: color.card,
+  list: {
+    marginTop: 8, maxHeight: ROW_H * VISIBLE_ROWS, borderWidth: 1, borderColor: color.line, borderRadius: 12, backgroundColor: color.card,
   },
-  name: { color: color.ink, fontFamily: font.semibold, fontSize: 15 },
+  row: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, height: ROW_H,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.line,
+  },
+  rowOn: { backgroundColor: color.field },
+  name: { flex: 1, color: color.ink, fontFamily: font.semibold, fontSize: 14 },
   nameOn: { color: color.acc },
-  sub: { color: color.mute, fontFamily: font.regular, fontSize: 13, marginTop: 2 },
+  miles: { color: color.mute, fontFamily: font.regular, fontSize: 13 },
 });
