@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { Screen } from '../components/Screen';
@@ -61,6 +61,17 @@ export default function SignupScreen() {
   const signedIn = !!me.data?.email;
   const step: 'start' | 'details' | 'code' | 'profile' = signedIn ? 'profile' : sentTo ? 'code' : withEmail ? 'details' : 'start';
   const fromGoogle = !!me.data?.suggestedName;
+
+  // Coming back from Google with an error (Supabase puts it in the address): show it, then tidy the address.
+  const [authError, setAuthError] = useState<string | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const params = new URLSearchParams(`${window.location.search.slice(1)}&${window.location.hash.slice(1)}`);
+    const msg = params.get('error_description') || params.get('error');
+    if (!msg) return;
+    setAuthError(msg.replace(/\+/g, ' '));
+    window.history.replaceState(null, '', window.location.pathname);
+  }, []);
 
   // Signed in with Google: the name comes from there (editable); only the username is new.
   useEffect(() => {
@@ -167,6 +178,7 @@ export default function SignupScreen() {
         <>
           <H1 style={s.title}>Join PlusOne</H1>
           <Sub>Find people to see movies with. Takes a few seconds.</Sub>
+          {authError && <Text style={s.err} accessibilityRole="alert">Google sign-in didn’t work: {authError}</Text>}
           <Pressable accessibilityRole="button" accessibilityLabel="Continue with Google" onPress={google} disabled={busy}
             style={({ pressed }) => [s.google, (pressed || busy) && { opacity: 0.8 }]}>
             <Text style={s.gMark}>G</Text>
@@ -255,5 +267,6 @@ const s = StyleSheet.create({
   or: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 14 },
   orLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: color.line },
   orText: { color: color.mute, fontFamily: font.regular, fontSize: 13 },
+  err: { color: color.acc, fontFamily: font.semibold, fontSize: 14, marginTop: 14 },
   switchLink: { color: color.ink, fontFamily: font.semibold, textDecorationLine: 'underline' },
 });
