@@ -96,7 +96,14 @@ To use Supabase, copy `.env.example` to `.env` and fill in the project URL and a
      **Brevo** (300 emails/day, can send from a verified personal address) or **Resend** (3,000/month,
      needs a domain you own). Emails from a personal address are more likely to land in spam.
    - **Rate Limits**: raise "emails sent per hour" if many friends sign up at once.
-4. **Real showtimes** (optional; without it hosts type times). Needs a free SerpApi account (verify your
+4. **Google sign-in.** In [Google Cloud Console](https://console.cloud.google.com): create a project, then
+   **Google Auth Platform → Get started** (app name PlusOne, your email, audience External). Under **Clients →
+   Create client**, type Web application, add `https://<your-site>` to Authorized JavaScript origins and
+   `https://<project-ref>.supabase.co/auth/v1/callback` to Authorized redirect URIs. Copy the client ID and
+   secret into Supabase **Authentication → Sign In / Providers → Google** and turn it on. In **Audience**,
+   **Publish app** so anyone can sign in (name, email and photo need no Google review). Phones come back on
+   `plusone://`, which must be in **URL Configuration → Redirect URLs**.
+5. **Real showtimes** (optional; without it hosts type times). Needs a free SerpApi account (verify your
    phone there) and your TMDB read access token.
    ```bash
    supabase secrets set SERPAPI_KEY=... TMDB_READ_ACCESS_TOKEN=... CRON_SECRET=$(openssl rand -hex 24)
@@ -127,7 +134,9 @@ To use Supabase, copy `.env.example` to `.env` and fill in the project URL and a
    body overrides that, `{"theater": "amc-empire-25"}` syncs one. `showtime_syncs` logs every run, and the
    function's answer includes `searches_this_month`.
 
-Accounts are a name, a username and an email, no password. Sign-up is one form (first name, last name,
+Sign-in starts with **Continue with Google** (then just pick a username; first name and last initial come
+from Google and can be edited) or **Continue with email**. Either way: no password.
+Email accounts are a name, a username and an email. Email sign-up is one form (first name, last name,
 username with a live availability check, email); the name and username are sent along with the email
 request, and the database applies them when the email is confirmed (`apply_signup_profile`), by the
 6-digit code or the link in the same email, so confirming lands you in the app. Usernames are

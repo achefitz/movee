@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
+import * as ExpoLinking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
 import { AppState, Platform } from 'react-native';
 import type { Backend } from './backend';
 import type {
@@ -271,9 +273,13 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       if (!session) return null;
       const p: any = must(await sb.from('profiles')
         .select(`${PROFILE}, amc_stubs_tier, top_movie_ids`).eq('id', session.user.id).single());
+      const meta: any = session.user.user_metadata ?? {};
+      const full = String(meta.full_name ?? meta.name ?? '').trim();
+      const [gFirst, ...gRest] = full.split(/\s+/);
       return {
         ...person(p),
         email: session.user.email ?? null,
+        suggestedName: full ? { first: String(meta.given_name ?? gFirst ?? ''), last: String(meta.family_name ?? gRest.join(' ')) } : null,
         stubsTier: p.amc_stubs_tier,
         topMovieIds: p.top_movie_ids,
       };
@@ -290,6 +296,35 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
         },
       });
       if (error) throw new Error(error.message);
+    },
+    async signInWithGoogle() {
+      if (Platform.OS === 'web') {
+        // Back to this page; supabase-js reads the session from the URL when it loads.
+        const { error } = await sb.auth.signInWithOAuth({
+          provider: 'google', options: { redirectTo: window.location.href.split('#')[0], queryParams: { prompt: 'select_account' } },
+        });
+        if (error) throw new Error(error.message);
+        return;
+      }
+      // Phone: Google in a browser sheet, back to plusone://auth with the session in the URL.
+      const redirectTo = ExpoLinking.createURL('/auth');
+      const { data, error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo, skipBrowserRedirect: true } });
+      if (error) throw new Error(error.message);
+      const res = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+      if (res.type !== 'success') throw new Error('google_cancelled');
+      const params = new URLSearchParams(res.url.split('#')[1] ?? res.url.split('?')[1] ?? '');
+      if (params.get('error_description')) throw new Error(params.get('error_description')!);
+      const access_token = params.get('access_token');
+      const refresh_token = params.get('refresh_token');
+      if (params.get('code')) {
+        const { error: e } = await sb.auth.exchangeCodeForSession(params.get('code')!);
+        if (e) throw new Error(e.message);
+      } else if (access_token && refresh_token) {
+        const { error: e } = await sb.auth.setSession({ access_token, refresh_token });
+        if (e) throw new Error(e.message);
+      } else {
+        throw new Error('google_cancelled');
+      }
     },
     async confirmEmailCode(email, code) {
       const { error } = await sb.auth.verifyOtp({ email: email.trim().toLowerCase(), token: code, type: 'email' });

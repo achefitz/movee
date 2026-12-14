@@ -34,7 +34,8 @@ function useUsernameCheck(raw: string): Availability {
 }
 
 /**
- * Sign up in one go: name, username and email first, then confirm the email (the 6-digit code, or
+ * First choice: Continue with Google (then just pick a username, name prefilled from Google), or
+ * email. Email sign-up is one form: name, username and email first, then confirm the email (the 6-digit code, or
  * the link in the same email) and you're in. The name and username travel with the sign-up and the
  * server applies them when the email is confirmed. Signing in is just email + code. Someone signed
  * in without a profile (rare: their username was taken meanwhile) gets the name/username form.
@@ -46,6 +47,7 @@ export default function SignupScreen() {
   const me = useMe();
 
   const [mode, setMode] = useState<'signup' | 'signin'>('signup');
+  const [withEmail, setWithEmail] = useState(false);
   const [first, setFirst] = useState('');
   const [last, setLast] = useState('');
   const [username, setUsername] = useState('');
@@ -57,7 +59,16 @@ export default function SignupScreen() {
   const avail = useUsernameCheck(username);
 
   const signedIn = !!me.data?.email;
-  const step: 'details' | 'code' | 'profile' = signedIn ? 'profile' : sentTo ? 'code' : 'details';
+  const step: 'start' | 'details' | 'code' | 'profile' = signedIn ? 'profile' : sentTo ? 'code' : withEmail ? 'details' : 'start';
+  const fromGoogle = !!me.data?.suggestedName;
+
+  // Signed in with Google: the name comes from there (editable); only the username is new.
+  useEffect(() => {
+    const n = me.data?.suggestedName;
+    if (step !== 'profile' || !n) return;
+    if (!first.trim()) setFirst(n.first);
+    if (!last.trim()) setLast(n.last);
+  }, [step, me.data?.suggestedName]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const finish = (welcome: string) => {
     if (done.current) return;
@@ -97,6 +108,10 @@ export default function SignupScreen() {
       setCode('');
     });
   };
+  const google = () => run(async () => {
+    await backend.signInWithGoogle();
+    await qc.invalidateQueries({ queryKey: qk.me });
+  });
   const confirm = (c: string) => run(async () => {
     await backend.confirmEmailCode(sentTo!, c);
     await qc.invalidateQueries({ queryKey: qk.me });
@@ -148,6 +163,21 @@ export default function SignupScreen() {
     <Screen keyboard>
       <BackButton label="Cancel" onPress={dropPendingAction} />
 
+      {step === 'start' && (
+        <>
+          <H1 style={s.title}>Join PlusOne</H1>
+          <Sub>Find people to see movies with. Takes a few seconds.</Sub>
+          <Pressable accessibilityRole="button" accessibilityLabel="Continue with Google" onPress={google} disabled={busy}
+            style={({ pressed }) => [s.google, (pressed || busy) && { opacity: 0.8 }]}>
+            <Text style={s.gMark}>G</Text>
+            <Text style={s.gText}>{busy ? 'Opening Google…' : 'Continue with Google'}</Text>
+          </Pressable>
+          <View style={s.or}><View style={s.orLine} /><Text style={s.orText}>or</Text><View style={s.orLine} /></View>
+          <Button variant="ghost" label="Continue with email" onPress={() => setWithEmail(true)} />
+          <Note>New or returning, same buttons. Your email is never shown to anyone.</Note>
+        </>
+      )}
+
       {step === 'details' && (
         <>
           <H1 style={s.title}>{mode === 'signup' ? 'Create your account' : 'Sign in'}</H1>
@@ -164,7 +194,9 @@ export default function SignupScreen() {
             <Text style={s.switch}>{mode === 'signup' ? 'Already have an account? ' : 'New here? '}
               <Text style={s.switchLink}>{mode === 'signup' ? 'Sign in' : 'Create an account'}</Text></Text>
           </Pressable>
-          {mode === 'signup' && <Note>Your email is never shown to anyone.</Note>}
+          <Pressable accessibilityRole="button" hitSlop={8} style={{ marginTop: 12, alignSelf: 'center' }} onPress={() => setWithEmail(false)}>
+            <Text style={s.switch}>Or <Text style={s.switchLink}>continue with Google</Text></Text>
+          </Pressable>
         </>
       )}
 
@@ -186,14 +218,15 @@ export default function SignupScreen() {
 
       {step === 'profile' && (
         <>
-          <H1 style={s.title}>Finish your profile</H1>
-          <Sub>Your name, and a username friends can add you by.</Sub>
+          <H1 style={s.title}>{fromGoogle ? 'Pick a username' : 'Finish your profile'}</H1>
+          <Sub>{fromGoogle ? `Signed in as ${me.data?.email}. Check your name, then pick a username friends can add you by.`
+            : 'Your name, and a username friends can add you by.'}</Sub>
           <View style={{ marginTop: 18 }}>{nameFields}</View>
           <Button label="Done" loading={busy} onPress={saveProfile} disabled={!first.trim() || avail !== 'free'} style={s.cta} />
         </>
       )}
 
-      {backend.kind === 'mock' && step !== 'profile' && <Note>Demo: any email and any 6-digit code work.</Note>}
+      {backend.kind === 'mock' && step !== 'profile' && <Note>Demo: Google signs you in as Alex Chen; any email and any 6-digit code work.</Note>}
     </Screen>
   );
 }
@@ -213,5 +246,14 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8, marginTop: 14, justifyContent: 'center' },
   hint: { color: color.mute, fontFamily: font.regular, fontSize: 13, marginTop: 8 },
   switch: { color: color.mute, fontFamily: font.regular, fontSize: 14 },
+  google: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 24, minHeight: 52,
+    borderRadius: 12, backgroundColor: '#fff',
+  },
+  gMark: { color: '#4285F4', fontFamily: font.bold, fontSize: 20 },
+  gText: { color: '#1f1f1f', fontFamily: font.semibold, fontSize: 16 },
+  or: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 14 },
+  orLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: color.line },
+  orText: { color: color.mute, fontFamily: font.regular, fontSize: 13 },
   switchLink: { color: color.ink, fontFamily: font.semibold, textDecorationLine: 'underline' },
 });

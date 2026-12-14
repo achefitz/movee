@@ -443,6 +443,12 @@ export const mockBackend: Backend = {
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) fail('Unable to validate email address');
     pendingProfile = profile ?? null;
   },
+  // Demo: Google "returns" a signed-in Alex Chen with no username yet.
+  async signInWithGoogle() {
+    await wait(500);
+    me.email = 'alex.chen@gmail.com';
+    me.suggestedName = { first: 'Alex', last: 'Chen' };
+  },
   async confirmEmailCode(email, code) {
     await wait(400);
     if (!/^\d{6}$/.test(code)) fail('invalid_code');
@@ -465,6 +471,6 @@ export const mockBackend: Backend = {
   onAuthChange() { return () => {}; },
   async signOut() {
     await wait(100);
-    Object.assign(me, { firstName: '', lastInitial: null, email: null, username: null });
+    Object.assign(me, { firstName: '', lastInitial: null, email: null, username: null, suggestedName: null });
   },
 };

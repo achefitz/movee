@@ -90,6 +90,8 @@ export type Me = Person & {
   email: string | null;
   stubsTier: 'insider' | 'premiere' | 'a_list' | null;
   topMovieIds: string[];
+  /** Name from the sign-in provider (Google), to prefill the profile form. Never shown to others. */
+  suggestedName?: { first: string; last: string } | null;
 };
 
 /** The host picks the film, the AMC theater and the time they're going (checked on AMC). */

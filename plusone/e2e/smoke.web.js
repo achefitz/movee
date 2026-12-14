@@ -55,20 +55,24 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await p.getByText('Who’s going ·', { exact: false }).filter({ visible: true }).first().waitFor();
   await shot('4-group-before');
   await p.getByRole('button', { name: 'Join group' }).click();
-  // Sign up in one step (name, username, email), then the emailed code (submits itself): straight in.
-  await p.getByText('Create your account').filter({ visible: true }).first().waitFor();
+  // Sign-up starts with Google or email. Look at the email form (live username check), then use Google.
+  await p.getByText('Join PlusOne').filter({ visible: true }).first().waitFor();
+  await shot('5-signup-start');
+  await p.getByRole('button', { name: 'Continue with email' }).click();
   await p.getByLabel('First name').fill('Alex');
-  await p.getByLabel('Last name').fill('Chen');
   await p.getByLabel('Username').fill('mayar'); // taken in the demo
   await p.getByText('Taken. Try another.').filter({ visible: true }).first().waitFor();
+  await p.getByLabel('Email').fill('alex@example.com');
+  await shot('5b-signup-email');
+  await p.getByRole('button', { name: /continue with Google/i }).filter({ visible: true }).first().click();
+  await p.getByRole('button', { name: 'Continue with Google' }).click();
+  // Back from Google: name filled in from the Google account, just pick a username.
+  await p.getByText('Pick a username').filter({ visible: true }).first().waitFor();
+  if ((await p.getByLabel('Last name').inputValue()) !== 'Chen') throw new Error('Google name was not prefilled');
   await p.getByLabel('Username').fill('Alex.Chen');
   await p.getByText('@alex.chen is yours').filter({ visible: true }).first().waitFor();
-  await p.getByLabel('Email').fill('alex@example.com');
-  await shot('5-signup');
-  await p.getByRole('button', { name: 'Create account' }).click();
-  await p.getByText('Confirm your email').filter({ visible: true }).first().waitFor();
-  await shot('6-signup-code');
-  await p.getByLabel('Sign-in code').fill('123456');
+  await shot('6-signup-username');
+  await p.getByRole('button', { name: 'Done' }).click();
   await p.getByText('Buy your ticket on AMC', { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 8000 });
   await shot('9-group-joined');
   await p.getByLabel('Your seat').fill('g10');

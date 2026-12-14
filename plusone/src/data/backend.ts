@@ -79,6 +79,11 @@ export interface Backend {
    * applies once the email is confirmed; signing in passes create=false (unknown emails fail).
    */
   sendEmailCode(email: string, create?: boolean, profile?: { first: string; last: string; username: string }): Promise<void>;
+  /**
+   * Google sign-in. On web the page goes to Google and comes back signed in (resolves only if it
+   * didn't leave); on a phone it opens a browser sheet and resolves once you're back.
+   */
+  signInWithGoogle(): Promise<void>;
   /** Signs you in with the emailed code. */
   confirmEmailCode(email: string, code: string): Promise<void>;
   /** Whether a username is free (and valid). Works signed out. */
@@ -107,6 +112,8 @@ export function friendlyError(e: unknown): string {
     invalid_username: 'Usernames are 3–20 letters, numbers, _ or .',
     unknown_zip: 'We don’t know that ZIP code. Check it and try again.',
     no_account: 'No account with that email. Sign up instead.',
+    'provider is not enabled': 'Google sign-in isn’t set up yet. Use email for now.',
+    google_cancelled: 'Google sign-in was cancelled.',
     invalid_time: 'Pick a time in the next two weeks.',
     movie_unavailable: 'This film isn’t playing anymore.',
     group_full: 'This group just filled up.',
