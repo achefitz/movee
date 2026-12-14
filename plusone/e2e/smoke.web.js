@@ -33,6 +33,15 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await p.getByRole('button', { name: /^Theater: AMC Lincoln Square 13/ }).click();
   await p.getByRole('button', { name: /^All \d+ nearby,/ }).click();
   await p.getByText('Now playing nearby').filter({ visible: true }).first().waitFor();
+  // Search films: no match, then part of a real title (case and accents don't matter).
+  await p.getByLabel('Search movies').fill('zzqx');
+  await p.getByText('No matches').filter({ visible: true }).first().waitFor();
+  const firstTitle = (await p.getByRole('button', { name: / going$/ }).first().getAttribute('aria-label')).split(',')[0];
+  await p.getByLabel('Search movies').fill(firstTitle.split(' ')[0].toUpperCase());
+  await p.getByRole('button', { name: firstTitle, exact: true }).filter({ visible: true }).first().waitFor();
+  await shot('1c-search');
+  await p.getByRole('button', { name: 'Clear search' }).click();
+  await p.getByText('Now playing nearby').filter({ visible: true }).first().waitFor();
   // Open the film of the first group forming tonight (titles change weekly with TMDB data).
   const card = await p.getByRole('button', { name: / going$/ }).first().getAttribute('aria-label');
   const title = card.split(',')[0];

@@ -10,7 +10,7 @@ import { backend, friendlyError } from '../../data';
 import { DEMO_FRIEND_LINK } from '../../data/mockBackend';
 import { useAddFriend, useFindUser, useMe, useMyFriendCode, useResetFriendCode } from '../../data/hooks';
 import { confirmAction } from '../../lib/confirm';
-import { color, font } from '../../lib/theme';
+import { color, font, noOutline } from '../../lib/theme';
 import { hasAccount, normalizeUsername, USERNAME_RE } from '../../lib/types';
 
 const friendLinkUrl = (code: string) => ExpoLinking.createURL(`/add/${code}`);
@@ -128,7 +128,7 @@ function FindByUsername() {
 const s = StyleSheet.create({
   userRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: color.field, borderWidth: 1, borderColor: color.line, borderRadius: 12, paddingHorizontal: 12, minHeight: 48 },
   at: { color: color.mute, fontFamily: font.semibold, fontSize: 17, marginRight: 2 },
-  userInput: { flex: 1, minHeight: 46, fontSize: 17, color: color.ink, fontFamily: font.semibold, outlineWidth: 0 },
+  userInput: { flex: 1, minHeight: 46, fontSize: 17, color: color.ink, fontFamily: font.semibold, ...noOutline },
   hint: { color: color.mute, fontFamily: font.regular, fontSize: 13, marginTop: 4 },
   state: { color: color.mute, fontFamily: font.semibold, fontSize: 13 },
   card: { backgroundColor: color.card, borderWidth: 1, borderColor: color.line, borderRadius: 14, padding: 16, marginTop: 18, gap: 6 },

@@ -3,6 +3,7 @@ import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { PosterTile } from '../../components/art';
 import { GroupCard } from '../../components/GroupCard';
+import { MovieResults, MovieSearchBox, searchMovies } from '../../components/MovieSearch';
 import { Screen } from '../../components/Screen';
 import { TheaterPicker } from '../../components/TheaterPicker';
 import { ErrorView, H1, H2, Loading, Note, Sub } from '../../components/ui';
@@ -23,6 +24,7 @@ export default function MoviesScreen() {
   const upcoming = useGroups({});
   const movies = useMovies();
   // A theater picked for the first time gets its showtimes fetched now; poll for up to 3 minutes.
+  const [query, setQuery] = useState('');
   const [fetching, setFetching] = useState<{ id: string; until: number } | null>(null);
   const poll = theater && fetching?.id === theater.id ? fetching.until : undefined;
   const times = useShowtimes(theater ? { theaterId: theater.id } : { theaterIds: nearIds }, !!nearIds.length, poll);
@@ -37,6 +39,8 @@ export default function MoviesScreen() {
   const playing = new Set((times.data ?? []).map((t) => t.movieId));
   const filmsHere = (movies.data ?? []).filter((m) => playing.has(m.id) || (!theater && !playing.size));
   const tonightHere = atTheater(tonight.data);
+  const results = query.trim() ? searchMovies(movies.data ?? [], query, playing) : null;
+  const where = theater ? 'here' : 'near you';
   const refreshing = tonight.isRefetching || movies.isRefetching || times.isRefetching;
 
   return (
@@ -48,24 +52,37 @@ export default function MoviesScreen() {
 
       <TheaterPicker onPicked={(id, started) => setFetching(started && id ? { id, until: Date.now() + 180_000 } : null)} />
 
-      <H2>{theater ? 'Playing here' : 'Now playing nearby'}</H2>
-      {movies.isPending || (nearIds.length && times.isPending) ? <Loading />
-        : movies.isError ? <ErrorView message="Couldn’t load movies." onRetry={() => movies.refetch()} />
-        : times.isError ? <ErrorView message="Couldn’t load showtimes." onRetry={() => times.refetch()} />
-        : waiting ? <><Loading /><Sub style={{ textAlign: 'center' }}>Getting showtimes for {theater!.name}. This takes about a minute the first time.</Sub></>
-        : !filmsHere.length ? <Sub>No showtimes listed at {theater?.name ?? 'these theaters'} yet. Check back soon.</Sub>
-        : (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.row}
-            contentContainerStyle={{ gap: 12, paddingHorizontal: space.page }} snapToInterval={130} decelerationRate="fast">
-            {filmsHere.map((m) => {
-              const n = groupCount(m.id);
-              return (
-                <PosterTile key={m.id} movie={m} badge={n ? `${n} group${n > 1 ? 's' : ''}` : undefined}
-                  onPress={() => router.push(`/movie/${m.id}`)} />
-              );
-            })}
-          </ScrollView>
-        )}
+      <MovieSearchBox value={query} onChange={setQuery} />
+
+      {results ? (
+        <>
+          <H2>{results.length ? `${results.length} film${results.length > 1 ? 's' : ''}` : 'No matches'}</H2>
+          {movies.isPending ? <Loading />
+            : results.length ? <MovieResults movies={results} playing={playing} where={where} />
+            : <Sub>No film in theaters matches “{query.trim()}”. Try part of the title.</Sub>}
+        </>
+      ) : (
+        <>
+          <H2>{theater ? 'Playing here' : 'Now playing nearby'}</H2>
+          {movies.isPending || (nearIds.length && times.isPending) ? <Loading />
+            : movies.isError ? <ErrorView message="Couldn’t load movies." onRetry={() => movies.refetch()} />
+            : times.isError ? <ErrorView message="Couldn’t load showtimes." onRetry={() => times.refetch()} />
+            : waiting ? <><Loading /><Sub style={{ textAlign: 'center' }}>Getting showtimes for {theater!.name}. This takes about a minute the first time.</Sub></>
+            : !filmsHere.length ? <Sub>No showtimes listed at {theater?.name ?? 'these theaters'} yet. Check back soon.</Sub>
+            : (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.row}
+                contentContainerStyle={{ gap: 12, paddingHorizontal: space.page }} snapToInterval={130} decelerationRate="fast">
+                {filmsHere.map((m) => {
+                  const n = groupCount(m.id);
+                  return (
+                    <PosterTile key={m.id} movie={m} badge={n ? `${n} group${n > 1 ? 's' : ''}` : undefined}
+                      onPress={() => router.push(`/movie/${m.id}`)} />
+                  );
+                })}
+              </ScrollView>
+            )}
+        </>
+      )}
 
       <H2>Groups forming tonight</H2>
       {tonight.isPending ? <Loading />

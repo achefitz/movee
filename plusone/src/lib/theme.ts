@@ -24,3 +24,7 @@ export const font = {
 } as const;
 
 export const space = { page: 16 } as const;
+
+/** For a text field inside a styled box: no browser focus ring on web (the box is the field). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const noOutline: any = { outlineStyle: 'none' };

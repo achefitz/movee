@@ -8,7 +8,7 @@ import { BackButton, Button, H1, Loading, Note, Sub } from '../components/ui';
 import { backend, friendlyError } from '../data';
 import { qk, useMe } from '../data/hooks';
 import { dropPendingAction, resumeAfterSignup } from '../lib/authGate';
-import { color, font } from '../lib/theme';
+import { color, font, noOutline } from '../lib/theme';
 import { hasAccount, normalizeUsername, USERNAME_RE } from '../lib/types';
 
 const CODE_LENGTH = 6;
@@ -207,7 +207,7 @@ const s = StyleSheet.create({
   nameRow: { flexDirection: 'row', gap: 10 },
   userRow: { flexDirection: 'row', alignItems: 'center', marginTop: 14 },
   at: { color: color.mute, fontFamily: font.semibold, fontSize: 17, marginRight: 2 },
-  userInput: { flex: 1, minHeight: 50, fontSize: 17, color: color.ink, fontFamily: font.semibold, outlineWidth: 0 },
+  userInput: { flex: 1, minHeight: 50, fontSize: 17, color: color.ink, fontFamily: font.semibold, ...noOutline },
   code: { marginTop: 18, fontSize: 28, letterSpacing: 10, textAlign: 'center', fontFamily: font.semibold },
   cta: { marginTop: 16 },
   row: { flexDirection: 'row', gap: 8, marginTop: 14, justifyContent: 'center' },
