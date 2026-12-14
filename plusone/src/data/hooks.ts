@@ -1,14 +1,14 @@
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { backend } from './index';
-import type { GroupFilter } from './backend';
+import type { GroupFilter, ShowtimeFilter } from './backend';
 import type { NewGroupInput, ReportReason, Visibility } from '../lib/types';
 
 export const qk = {
   movies: ['movies'] as const,
   theaters: ['theaters'] as const,
   showtime: (id: string) => ['showtime', id] as const,
-  showtimes: (movieId: string) => ['showtimes', movieId] as const,
+  showtimes: (f: object) => ['showtimes', f] as const,
   groups: (f: object) => ['groups', f] as const,
   myGroups: ['groups', 'mine'] as const,
   group: (id: string) => ['group', id] as const,
@@ -22,8 +22,8 @@ export const qk = {
 export const useMovies = () => useQuery({ queryKey: qk.movies, queryFn: () => backend.listMovies(), staleTime: 10 * 60_000 });
 export const useTheaters = () => useQuery({ queryKey: qk.theaters, queryFn: () => backend.listTheaters(), staleTime: 60 * 60_000 });
 /** AMC's upcoming times for a film; refreshed by the sync every other day, so cache it a while. */
-export const useShowtimes = (movieId: string) =>
-  useQuery({ queryKey: qk.showtimes(movieId), queryFn: () => backend.listShowtimes(movieId), staleTime: 15 * 60_000, enabled: !!movieId });
+export const useShowtimes = (f: ShowtimeFilter, enabled = true) =>
+  useQuery({ queryKey: qk.showtimes(f), queryFn: () => backend.listShowtimes(f), staleTime: 15 * 60_000, enabled: enabled && !!(f.movieId || f.theaterId) });
 export const useShowtime = (id: string) => useQuery({ queryKey: qk.showtime(id), queryFn: () => backend.getShowtime(id) });
 export const useGroups = (f: GroupFilter) =>
   useQuery({ queryKey: qk.groups(f), queryFn: () => backend.listGroups(f) });

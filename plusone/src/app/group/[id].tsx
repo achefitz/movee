@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
-import { Linking, Pressable, Share, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { Pressable, Share, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import * as ExpoLinking from 'expo-linking';
+import { openAmc } from '../../lib/amc';
 import { router, useLocalSearchParams } from 'expo-router';
 import { More } from '../../components/icons';
 import { Avatar, PersonRow } from '../../components/people';
@@ -100,8 +101,8 @@ export default function GroupScreen() {
 
   let action;
   if (inGroup) {
-    action = <Button label="Buy your ticket on AMC ↗" accessibilityHint="Opens AMC to buy your ticket"
-      onPress={() => Linking.openURL(st.purchaseUrl ?? st.theater.ticketUrl ?? 'https://www.amctheatres.com')} />;
+    action = <Button label="Buy your ticket on AMC ↗" accessibilityHint="Opens the AMC app, or AMC's site, to buy your ticket"
+      onPress={() => openAmc(st.theater)} />;
   } else if (g.myStatus === 'pending') {
     action = <Button variant="ghost" disabled label={`Request sent to ${host ? displayName(host) : 'host'}`} />;
   } else if (full) {

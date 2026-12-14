@@ -82,11 +82,14 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     async getShowtime(id) {
       return showtime(must(await sb.from('showtimes').select(SHOWTIME).eq('id', id).single()));
     },
-    async listShowtimes(movieId) {
+    async listShowtimes({ movieId, theaterId }) {
       // Times from the sync-showtimes function (source 'provider'), not ones hosts typed.
       const soon = new Date(Date.now() + 5 * 60_000).toISOString();
-      return must(await sb.from('showtimes').select('id, movie_id, theater_id, starts_at, format, purchase_url, is_sold_out')
-        .eq('movie_id', movieId).eq('source', 'provider').gt('starts_at', soon).order('starts_at').limit(1000))
+      let q = sb.from('showtimes').select('id, movie_id, theater_id, starts_at, format, purchase_url, is_sold_out')
+        .eq('source', 'provider').gt('starts_at', soon);
+      if (movieId) q = q.eq('movie_id', movieId);
+      if (theaterId) q = q.eq('theater_id', theaterId);
+      return must(await q.order('starts_at').range(0, 1999))
         .map((r: any): Showtime => ({
           id: r.id, movieId: r.movie_id, theaterId: r.theater_id, startsAt: r.starts_at, format: r.format,
           purchaseUrl: r.purchase_url, soldOut: r.is_sold_out,

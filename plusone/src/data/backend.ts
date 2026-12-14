@@ -6,6 +6,7 @@ import type {
  * Everything the screens need from the server. `supabaseBackend` is the real one;
  * `mockBackend` runs in memory so the app can be clicked through with no keys.
  */
+export type ShowtimeFilter = { movieId?: string; theaterId?: string };
 export type GroupFilter = { showtimeId?: string; movieId?: string; dayKey?: string; excludeMine?: boolean };
 
 export interface Backend {
@@ -15,8 +16,8 @@ export interface Backend {
   listMovies(): Promise<Movie[]>;
   listTheaters(): Promise<Theater[]>;
   getShowtime(id: string): Promise<ShowtimeDetail>;
-  /** AMC's upcoming showtimes for a film at every theater (from the daily sync), soonest first. */
-  listShowtimes(movieId: string): Promise<Showtime[]>;
+  /** AMC's upcoming showtimes (from the sync) for a film, a theater, or both; soonest first. */
+  listShowtimes(f: ShowtimeFilter): Promise<Showtime[]>;
 
   // Groups
   /** Upcoming groups you can see (public, yours, your friends'), optionally narrowed. Excludes ones you're in when `excludeMine`. */

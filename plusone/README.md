@@ -35,11 +35,16 @@ month, inside SerpApi's free 250. Times AMC drops are removed unless a group is 
 After a clean run the film list follows the showtimes (`refresh_movie_list()`): films playing at our
 AMCs are listed, most showtimes first, and films with no upcoming times drop off unless a group is going.
 
-When someone starts a group, they pick the theater and day, then **tap one of AMC's times**. If a time
+On a film's page you pick a day and **tap one of AMC's times** to see who's going then, start a group at that time, or buy on AMC.
+In the start-a-group form the times are buttons too. If a time
 isn't listed (a film Google doesn't show, or the sync hasn't run), they can still type it ("7:30pm",
 "19:30", "730p"). Either way `create_group_at()` checks the time is 5 minutes to 14 days out and the film
 is in theaters, and reuses the showtime row for the same film, theater and minute, so groups for the same
 screening sit together. The demo backend makes up sample times.
+
+**Buying tickets** opens the theater's showtimes page on amctheatres.com (`src/lib/amc.ts`). Phones with the
+AMC app installed usually open those links in the app; otherwise they open in the browser. AMC has no public
+link to a single showtime, so you tap the time again there.
 
 To use Supabase, copy `.env.example` to `.env` and fill in the project URL and anon key.
 
@@ -47,8 +52,8 @@ To use Supabase, copy `.env.example` to `.env` and fill in the project URL and a
 
 | Route | Screen |
 |---|---|
-| `(tabs)/index` | Movies: groups forming tonight, now playing |
-| `movie/[id]` | Movie detail: next 7 days with group counts, the groups going that day, start a group |
+| `(tabs)/index` | Movies: pick your AMC (remembered) or all, the films playing there, groups forming tonight |
+| `movie/[id]` | Movie detail: day picker, that day's AMC showtimes by theater (yours first); tap a time for its groups, start one, or buy on AMC; groups going that day |
 | `showtime/[id]` | Groups for one showtime (start button prefills theater and time) |
 | `group/[id]` | Group page: join or request, buy on AMC, seats, realtime chat, invite friends, make private/public (host), approve requests, block, report, leave |
 | `group/new` | Start a group: AMC theater, day, tap a real showtime (or type one), size, private (friends) or public, open or approval, note |

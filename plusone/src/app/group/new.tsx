@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Screen } from '../../components/Screen';
 import { useToast } from '../../components/Toast';
 import { BackButton, Button, ErrorView, Field, H1, Loading, Note, Seg, Sub } from '../../components/ui';
 import { friendlyError } from '../../data';
+import { openAmc } from '../../lib/amc';
 import { useCreateGroup, useMovies, useShowtimes, useTheaters } from '../../data/hooks';
 import { color, font } from '../../lib/theme';
 import { nyDayKey, nyWallTime, parseShowTime, showTime, upcomingDays, whenLabel } from '../../lib/time';
@@ -18,7 +19,7 @@ export default function NewGroupScreen() {
   const params = useLocalSearchParams<{ movieId: string; day?: string; theaterId?: string; time?: string }>();
   const movie = useMovies().data?.find((m) => m.id === params.movieId);
   const theaters = useTheaters();
-  const times = useShowtimes(params.movieId);
+  const times = useShowtimes({ movieId: params.movieId });
   const create = useCreateGroup();
   const toast = useToast();
   const days = upcomingDays(7);
@@ -115,7 +116,7 @@ export default function NewGroupScreen() {
             : `${whenLabel(startsAt!.toISOString())}${theater ? ` · ${theater.name}` : ''}`}
         </Text>
         <Pressable accessibilityRole="link" hitSlop={8}
-          onPress={() => Linking.openURL(theater?.ticketUrl ?? 'https://www.amctheatres.com/movie-theatres/new-york-city')}>
+          onPress={() => openAmc(theater)}>
           <Text style={s.link}>Check times on AMC ↗</Text>
         </Pressable>
       </Field>

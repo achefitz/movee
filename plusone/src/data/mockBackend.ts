@@ -181,11 +181,11 @@ export const mockBackend: Backend = {
   async listMovies() { await wait(); return movies; },
   async listTheaters() { await wait(); return theaters; },
   async getShowtime(id) { await wait(); return showtimeDetail(id); },
-  async listShowtimes(movieId) {
+  async listShowtimes({ movieId, theaterId }) {
     await wait();
-    sampleShowtimes(movieId);
+    for (const m of movieId ? [movieId] : movies.map((x) => x.id)) sampleShowtimes(m);
     const soon = Date.now() + 5 * 60_000;
-    return showtimes.filter((s) => s.movieId === movieId && Date.parse(s.startsAt) > soon)
+    return showtimes.filter((s) => (!movieId || s.movieId === movieId) && (!theaterId || s.theaterId === theaterId) && Date.parse(s.startsAt) > soon)
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   },
 

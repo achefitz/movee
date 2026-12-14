@@ -20,6 +20,12 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await p.goto(`${process.env.BASE_URL || 'http://localhost:8099'}/`);
   await p.getByText('Who’s going tonight?').filter({ visible: true }).first().waitFor();
   await shot('1-home');
+  // Pick a theater: only films playing there are listed. Then back to all of them.
+  await p.getByRole('button', { name: 'Lincoln Square 13', exact: true }).click();
+  await p.getByText('Playing here').filter({ visible: true }).first().waitFor();
+  await shot('1b-theater');
+  await p.getByRole('button', { name: 'All AMCs', exact: true }).click();
+  await p.getByText('Now playing').filter({ visible: true }).first().waitFor();
   // Open the film of the first group forming tonight (titles change weekly with TMDB data).
   const card = await p.getByRole('button', { name: / going$/ }).first().getAttribute('aria-label');
   const title = card.split(',')[0];
@@ -65,12 +71,14 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await p.getByRole('button', { name: /^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d+$/ }).filter({ visible: true }).last().click();
   await p.getByText('Nobody’s going', { exact: false }).filter({ visible: true }).first().waitFor();
   await shot('13-movie-empty-day');
-  await p.getByRole('button', { name: 'Start a group' }).filter({ visible: true }).first().click();
+  // Tap one of that day's showtimes: a sheet offers groups at that time, start one, or buy on AMC.
+  await p.getByRole('button', { name: /^\d{1,2}:\d{2}(am|pm)/ }).filter({ visible: true }).nth(1).click();
+  await p.getByText('Buy tickets on AMC').filter({ visible: true }).first().waitFor();
+  await shot('13b-time-sheet');
+  await p.getByRole('button', { name: /^Start a group at / }).filter({ visible: true }).first().click();
   await p.getByText('Group size').filter({ visible: true }).first().waitFor();
-  await p.getByRole('radio', { name: 'AMC Kips Bay 15' }).click();
-  // AMC's times for that theater and day are buttons (sample times in the demo); typing still works.
-  await p.getByRole('radio', { name: /^\d{1,2}:\d{2}(am|pm)/ }).filter({ visible: true }).nth(1).click();
-  if (!(await p.getByLabel('Showtime').inputValue())) throw new Error('tapping a time did not fill the showtime');
+  // Theater and time come filled in from the showtime that was tapped.
+  if (!(await p.getByLabel('Showtime').inputValue())) throw new Error('the tapped showtime was not filled in');
   await p.getByRole('button', { name: 'Up to 4' }).click();
   await shot('14-create');
   await p.getByLabel('Note for the group').fill('Meet at concessions 15 min early');
