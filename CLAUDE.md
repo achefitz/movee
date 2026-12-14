@@ -74,6 +74,10 @@ open items) is `docs/HANDOFF.md`.
   **Find people**: Social's "Follow someone" box searches as you type (`GET /api/users?q=`, 200 ms
   debounce): usernames starting with the text first, then containing it, shortest first, max 10,
   you excluded, with follow status / "Follows you"; `store.searchUsers` escapes LIKE wildcards.
+  **Friends' ratings**: `GET /api/follows/ratings?key=` (accepted follows only; `store.getItemInteractions`)
+  → `FriendRatings` section in `MediaDetailModal` (stars, else thumb, or "Wants to watch"); profiles'
+  Watched items carry `theirRating`/`theirStars` (shown under posters in `TitleGrid`); activity events
+  carry `rating`/`stars` (`ratingOf()` in `service.ts`). `components/RatingBadge.tsx` renders them.
 - **Cold start**: `service.deck()` multiplies scores by a random factor that fades out over the first
   10 swipes (varied first decks); onboarding titles are shuffled and take `exclude` for "Show more".
 - **Watchlist / Watched follow the account**: on load, `AppContext` replaces its AsyncStorage copy

@@ -14,6 +14,7 @@ import { useAuth } from '@/context/AuthContext';
 import { MediaItem } from '@/services/tmdb';
 import { MediaDetailModal } from '@/components/MediaDetailModal';
 import { WatchParties } from '@/components/WatchParties';
+import { RatingBadge, type Thumbs } from '@/components/RatingBadge';
 
 type Friend = {
   username: string;
@@ -23,7 +24,11 @@ type Friend = {
   isPrivate?: boolean;
 };
 
-type FriendEvent = { item: MediaItem; action: 'liked' | 'watched'; timestamp: number; friendUsername: string };
+type FriendEvent = {
+  item: MediaItem; action: 'liked' | 'watched'; timestamp: number; friendUsername: string;
+  /** Their rating, for watched titles. */
+  rating?: Thumbs; stars?: number;
+};
 
 type UserMatch = { username: string; isPrivate: boolean; followStatus: 'accepted' | 'pending' | null; followsYou: boolean };
 
@@ -67,7 +72,7 @@ export default function SocialScreen() {
   const [friends, setFriends] = useState<Friend[]>([]); // accounts you follow
   const [followers, setFollowers] = useState<Friend[]>([]);
   const [requests, setRequests] = useState<Friend[]>([]);
-  const [friendActivity, setFriendActivity] = useState<Array<{ item: MediaItem; action: 'liked' | 'watched'; timestamp: number; friendUsername: string }>>([]);
+  const [friendActivity, setFriendActivity] = useState<FriendEvent[]>([]);
   const [inputUsername, setInputUsername] = useState('');
   const [addError, setAddError] = useState('');
   const [addSuccess, setAddSuccess] = useState('');
@@ -481,6 +486,10 @@ export default function SocialScreen() {
                         <View style={[styles.typeBadge, event.action === 'liked' ? styles.typeBadgeLiked : styles.typeBadgeWatched]}>
                           <Text style={styles.typeBadgeText}>{event.action === 'liked' ? '🔖 To Watch' : '✅ Watched'}</Text>
                         </View>
+                        {(() => {
+                          const r = event as { stars?: number; rating?: Thumbs };
+                          return r.stars || r.rating ? <RatingBadge stars={r.stars} rating={r.rating} size={11} /> : null;
+                        })()}
                         <View style={[styles.mediaBadge, event.item.type === 'movie' ? styles.mediaBadgeMovie : styles.mediaBadgeTV]}>
                           <Text style={styles.mediaBadgeText}>{event.item.type === 'movie' ? 'Movie' : 'TV'}</Text>
                         </View>

@@ -56,7 +56,8 @@ router.get('/:username', async (req, res, next) => {
       const svc = await getRecsService();
       const events = await svc.recentActivity(target.id, LIST_LIMIT);
       liked = events.filter(e => e.action === 'liked').map(e => ({ ...e.item, at: e.timestamp }));
-      watched = events.filter(e => e.action === 'watched').map(e => ({ ...e.item, at: e.timestamp }));
+      // Their own rating of each watched title (thumbs and/or stars).
+      watched = events.filter(e => e.action === 'watched').map(e => ({ ...e.item, at: e.timestamp, theirRating: e.rating ?? null, theirStars: e.stars ?? null }));
     }
 
     res.json({

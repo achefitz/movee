@@ -13,6 +13,8 @@ export type ImpressionRow = {
 
 export interface RecsStore {
   getUserInteractions(userId: string): Promise<Interaction[]>;
+  /** These users' swipes on one title. */
+  getItemInteractions(itemKey: string, userIds: string[]): Promise<Interaction[]>;
   getAllInteractions(limit: number): Promise<Interaction[]>;
   upsertInteraction(i: Interaction, impressionId: string | null): Promise<void>;
   deleteInteraction(userId: string, itemKey: string): Promise<void>;
@@ -52,6 +54,11 @@ export async function createPgStore(): Promise<RecsStore> {
   return {
     async getUserInteractions(userId) {
       const rows = await db.select().from(I).where(eq(I.userId, userId)).orderBy(I.createdAt);
+      return rows.map(toInteraction);
+    },
+    async getItemInteractions(itemKey, userIds) {
+      if (!userIds.length) return [];
+      const rows = await db.select().from(I).where(and(eq(I.itemKey, itemKey), inArray(I.userId, userIds)));
       return rows.map(toInteraction);
     },
     async getAllInteractions(limit) {
@@ -164,6 +171,10 @@ export function createMemoryStore(): RecsStore {
   return {
     async getUserInteractions(userId) {
       return [...interactions.values()].filter(i => i.userId === userId).sort((a, b) => a.ts - b.ts);
+    },
+    async getItemInteractions(itemKey, userIds) {
+      const ids = new Set(userIds);
+      return [...interactions.values()].filter(i => i.itemKey === itemKey && ids.has(i.userId));
     },
     async getAllInteractions(limit) {
       return [...interactions.values()].sort((a, b) => b.ts - a.ts).slice(0, limit);

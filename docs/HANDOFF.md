@@ -253,3 +253,4 @@ Work happens in a Claude Code cloud session on a checkout of the repo, is tested
 17. 5-star "How was it?" (no captions); no "Because you …" labels on cards.
 18. AI search tried, then replaced by rule-based smart search (no API key): people, awards, genres, years, services, languages, "for me", "like X".
 19. Find people: typing part of a username in Social shows matching accounts with Follow buttons.
+20. Friends' ratings: in title details, on friends' profiles and in the activity feed.

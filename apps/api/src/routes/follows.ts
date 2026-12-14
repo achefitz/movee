@@ -101,6 +101,28 @@ router.get('/activity', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+/**
+ * GET /api/follows/ratings?key=movie:603: how the people you follow (accepted) rated a title,
+ * or that it's on their Watchlist. Rated first (highest stars first), then watched, then saved.
+ */
+router.get('/ratings', async (req, res, next) => {
+  try {
+    const key = String(req.query.key ?? '');
+    if (!/^(movie|tv):\d{1,9}$/.test(key)) return void res.status(400).json({ error: 'Invalid title' });
+    const [store, svc] = await Promise.all([getAuthStore(), getRecsService()]);
+    const following = (await store.listFollowing(req.user!.id)).filter(f => f.status === 'accepted');
+    const byId = new Map(following.map(f => [f.user.id, f.user.username]));
+    const rows = await svc.ratingsOf(key, [...byId.keys()]);
+    const score = (r: typeof rows[number]) => r.status === 'saved' ? -1 : (r.stars ?? { up: 4, meh: 3, down: 1.5 }[r.rating ?? 'meh'] ?? 0) + (r.stars ? 0.1 : 0);
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      ratings: rows.sort((a, b) => score(b) - score(a) || b.at - a.at).map(r => ({
+        username: byId.get(r.userId)!, status: r.status, rating: r.rating ?? null, stars: r.stars ?? null,
+      })),
+    });
+  } catch (err) { next(err); }
+});
+
 /** Genre taste of someone you follow (accepted only), for watch parties. */
 router.get('/:username/taste', async (req, res, next) => {
   try {

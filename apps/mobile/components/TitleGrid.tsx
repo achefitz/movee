@@ -4,6 +4,9 @@ import { Image } from 'expo-image';
 import Colors from '../constants/colors';
 import type { MediaItem } from '../services/tmdb';
 import { MediaDetailModal } from './MediaDetailModal';
+import { RatingBadge, type Thumbs } from './RatingBadge';
+
+type RatedItem = MediaItem & { theirStars?: number | null; theirRating?: Thumbs | null };
 
 /** 3-column poster grid with title and year, for profiles and stat lists. Tap a title for details. */
 export function TitleGrid({ items, empty }: { items: MediaItem[]; empty: string }) {
@@ -29,6 +32,8 @@ export function TitleGrid({ items, empty }: { items: MediaItem[]; empty: string 
           </View>
           <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
           {item.year ? <Text style={styles.year}>{item.year}</Text> : null}
+          {/* On someone's profile: their rating of a title they watched. */}
+          <RatingBadge stars={(item as RatedItem).theirStars} rating={(item as RatedItem).theirRating} size={10} />
         </TouchableOpacity>
       ))}
       <MediaDetailModal visible={!!selected} item={selected} onClose={() => setSelected(null)} />

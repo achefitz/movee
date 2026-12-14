@@ -13,7 +13,7 @@ import { buildProfile, canonicalGenres, noveltyTest } from './profile';
 import { MIN_TRAINING_ROWS, trainRanker, type EnsembleModel, type Ranker, type TrainReport, type TrainingRow } from './ranker';
 import { buildGlobalStats, emptyStats, type GlobalStats } from './stats';
 import type { RecsStore } from './store';
-import { actionForStars, DEFAULT_FILTERS, yearOf, type Action, type CatalogItem, type DeckFilters, type InteractionSource } from './types';
+import { actionForStars, DEFAULT_FILTERS, yearOf, type Action, type CatalogItem, type DeckFilters, type Interaction, type InteractionSource } from './types';
 
 type Log = { info: (o: object, m: string) => void; warn: (o: object, m: string) => void; error: (o: object, m: string) => void };
 
@@ -122,11 +122,21 @@ export function toMediaItem(it: CatalogItem): Omit<DeckItem, 'impressionId' | 'r
   };
 }
 
+export type Thumbs = 'up' | 'meh' | 'down';
 export type ActivityEvent = {
   item: ReturnType<typeof toMediaItem>;
   action: 'liked' | 'watched';
   timestamp: number;
+  /** For watched titles: their thumbs rating and 1–5 stars, if they gave them. */
+  rating?: Thumbs;
+  stars?: number;
 };
+
+/** A person's rating of a title, from their swipe ('seen_up' → 'up') and stars. */
+export function ratingOf(i: Pick<Interaction, 'action' | 'stars'>): { rating?: Thumbs; stars?: number } {
+  const r = i.action.startsWith('seen_') ? i.action.slice(5) as Thumbs : undefined;
+  return { ...(r ? { rating: r } : {}), ...(i.stars ? { stars: i.stars } : {}) };
+}
 
 export class RecsService {
   readonly catalog: Catalog;
@@ -332,8 +342,18 @@ export class RecsService {
     const items = await this.catalog.getItems(hist.map(h => h.itemKey));
     return hist.flatMap(h => {
       const it = items.get(h.itemKey);
-      return it ? [{ item: toMediaItem(it), action: h.action === 'like' ? 'liked' as const : 'watched' as const, timestamp: h.ts }] : [];
+      return it ? [{ item: toMediaItem(it), action: h.action === 'like' ? 'liked' as const : 'watched' as const, timestamp: h.ts, ...ratingOf(h) }] : [];
     });
+  }
+
+  /**
+   * How these people rated one title: watched (with thumbs/stars) or saved to their Watchlist.
+   * Callers pass only people the viewer may see (accepted follows).
+   */
+  async ratingsOf(itemKey: string, userIds: string[]) {
+    const rows = await this.store.getItemInteractions(itemKey, userIds);
+    return rows.filter(r => !r.hidden && (r.action === 'like' || r.action.startsWith('seen')))
+      .map(r => ({ userId: r.userId, status: r.action === 'like' ? 'saved' as const : 'watched' as const, ...ratingOf(r), at: r.ts }));
   }
 
   /** Genre id → number of liked titles in that genre (the Friends tab's watch-party input). */

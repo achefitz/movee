@@ -864,6 +864,28 @@ try {
     ok(`find people: "ac" → ${names.slice(0, 4).join(', ')} (starts-with first, then contains; shows follow status)`);
   }
 
+  // 23. Friends' ratings of a title
+  {
+    const viewerT = await tokenFor('fr_viewer'), friendT = await tokenFor('fr_friend'), friend2T = await tokenFor('fr_friend2'), strangerT = await tokenFor('fr_stranger');
+    for (const n of ['fr_friend', 'fr_friend2']) await call('POST', `${root}/follows`, { username: n }, viewerT);
+    const key = (await post('/deck', { userId: 'fr_friend', limit: 3 })).body.items[0].key as string;
+    await call('POST', `${base}/feedback`, { key, action: 'seen' }, friendT);
+    await call('POST', `${base}/rate`, { key, stars: 5 }, friendT);
+    await call('POST', `${base}/feedback`, { key, action: 'like' }, friend2T);
+    await call('POST', `${base}/feedback`, { key, action: 'seen_down' }, strangerT);
+    const r = (await call('GET', `${root}/follows/ratings?key=${key}`, undefined, viewerT)).body.ratings as any[];
+    assert.deepEqual(r.map(x => x.username), ['@fr_friend', '@fr_friend2'], 'only people you follow, rated first');
+    assert.deepEqual([r[0].status, r[0].stars, r[0].rating], ['watched', 5, 'up']);
+    assert.deepEqual([r[1].status, r[1].stars], ['saved', null]);
+    assert.equal((await call('GET', `${root}/follows/ratings?key=bad`, undefined, viewerT)).status, 400);
+    const prof = (await call('GET', `${root}/users/fr_friend`, undefined, viewerT)).body;
+    const w = prof.watched.find((i: any) => `${i.type}:${i.id}` === key);
+    assert.deepEqual([w.theirRating, w.theirStars], ['up', 5]);
+    const feed = (await call('GET', `${root}/follows/activity`, undefined, viewerT)).body.events as any[];
+    assert.ok(feed.some(e => e.friendUsername === '@fr_friend' && e.action === 'watched' && e.stars === 5));
+    ok("friends' ratings: per title (only people you follow), on their profile's Watched list and in the feed");
+  }
+
   // 13. Varied first decks + onboarding "show more"
   const firsts = await Promise.all(['fresh_a', 'fresh_b', 'fresh_c'].map(async n => (await post('/deck', { userId: n, limit: 15 })).body.items.map((i: any) => i.key) as string[]));
   const overlap = (a: string[], b: string[]) => a.filter(k => b.includes(k)).length / a.length;

@@ -13,6 +13,8 @@ import { SVC, AMC_URL } from '../constants/streaming';
 import { letterboxdUrl } from '../constants/links';
 import { Ratings } from './Ratings';
 import { shareItem } from '../utils/share';
+import { router } from 'expo-router';
+import { FriendRatings } from './FriendRatings';
 
 interface Props {
   visible: boolean;
@@ -196,6 +198,14 @@ export function MediaDetailModal({ visible, item, onClose, onLike, onSkip, onWat
             {item.overview ? (
               <Text style={styles.overview}>{item.overview}</Text>
             ) : null}
+
+            <FriendRatings
+              item={item}
+              onOpenProfile={username => {
+                onClose();
+                router.push({ pathname: '/user/[username]', params: { username: username.replace(/^@/, '') } });
+              }}
+            />
           </ScrollView>
 
           {(onLike || onSkip || onWatched) ? (
