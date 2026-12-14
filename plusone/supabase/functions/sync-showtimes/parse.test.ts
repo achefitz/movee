@@ -77,3 +77,12 @@ test('matching names to TMDB', () => {
   // Unrelated results don't.
   assert.equal(pickMatch('Hexed', [{ id: 9, title: 'Hexed: The Return of Everything', release_date: '2026-10-01' }], now), null);
 });
+
+test('times are read in the theater\'s own time zone', () => {
+  const fetchedAt = new Date('2026-12-12T18:00:00Z');
+  const days = [{ day: 'Tomorrow', movies: [{ name: 'Film', showing: [{ type: 'Standard', time: ['7:00pm'] }] }] }];
+  assert.equal(parseShowtimes(days, fetchedAt, fetchedAt, 'America/Chicago')[0].startsAt.toISOString(), '2026-12-14T01:00:00.000Z');
+  assert.equal(parseShowtimes(days, fetchedAt, fetchedAt, 'America/Los_Angeles')[0].startsAt.toISOString(), '2026-12-14T03:00:00.000Z');
+  assert.equal(parseShowtimes(days, fetchedAt, fetchedAt, 'Pacific/Honolulu')[0].startsAt.toISOString(), '2026-12-14T05:00:00.000Z');
+  assert.equal(parseShowtimes(days, fetchedAt, fetchedAt, 'America/Phoenix')[0].startsAt.toISOString(), '2026-12-14T02:00:00.000Z');
+});

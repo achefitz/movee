@@ -2,10 +2,15 @@
 // It follows the same rules as the SQL functions (an account to join, capacity, one group per showtime).
 import type { Backend } from './backend';
 import type {
-  FriendState, Group, Me, MemberStatus, Message, Movie, NewGroupInput, Person, Showtime, ShowtimeDetail, Theater,
+  FriendState, Group, Me, MemberStatus, Message, Movie, NearbyTheater, NewGroupInput, Person, Showtime, ShowtimeDetail, Theater,
 } from '../lib/types';
-import { hasAccount } from '../lib/types';
-import { nyDayKey, nyWallTime, upcomingDays } from '../lib/time';
+import { hasAccount, normalizeUsername, USERNAME_RE } from '../lib/types';
+import { dayKey, upcomingDays, wallTime } from '../lib/time';
+
+// The demo's theaters are all in New York.
+const NY = 'America/New_York';
+const nyDayKey = (d: Date | string) => dayKey(d, NY);
+const nyWallTime = (key: string, h: number, m: number) => wallTime(key, h, m, NY);
 import nowPlaying from './tmdb-now-playing.json';
 
 const ME = 'me';
@@ -29,19 +34,21 @@ const movies: Movie[] = usingTmdb ? (nowPlaying.movies as Movie[]) : SAMPLE_MOVI
 const M = (i: number) => movies[i % movies.length].id;
 
 const amc = (slug: string) => `https://www.amctheatres.com/movie-theatres/new-york-city/${slug}`;
+// The demo treats every ZIP as Manhattan: these eight, at these distances.
 const theaters: Theater[] = [
-  { id: 't1', name: 'AMC Lincoln Square 13', neighborhood: 'Upper West Side · 1.2 mi', ticketUrl: amc('amc-lincoln-square-13') },
-  { id: 't2', name: 'AMC Empire 25', neighborhood: 'Times Square · 1.9 mi', ticketUrl: amc('amc-empire-25') },
-  { id: 't3', name: 'AMC 34th Street 14', neighborhood: 'Herald Square · 2.4 mi', ticketUrl: amc('amc-34th-street-14') },
-  { id: 't4', name: 'AMC Kips Bay 15', neighborhood: 'Kips Bay · 3.1 mi', ticketUrl: amc('amc-kips-bay-15') },
-  { id: 't5', name: 'AMC 84th Street 6', neighborhood: 'Upper West Side · 0.6 mi', ticketUrl: amc('amc-84th-street-6') },
-  { id: 't6', name: 'AMC 19th St. East 6', neighborhood: 'Flatiron · 3.3 mi', ticketUrl: amc('amc-19th-st-east-6') },
-  { id: 't7', name: 'AMC Village 7', neighborhood: 'East Village · 3.9 mi', ticketUrl: amc('amc-village-7') },
-  { id: 't8', name: 'AMC Magic Johnson Harlem 9', neighborhood: 'Harlem · 2.8 mi', ticketUrl: amc('amc-magic-johnson-harlem-9') },
+  { id: 't1', name: 'AMC Lincoln Square 13', neighborhood: 'Upper West Side', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-lincoln-square-13') },
+  { id: 't2', name: 'AMC Empire 25', neighborhood: 'Times Square', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-empire-25') },
+  { id: 't3', name: 'AMC 34th Street 14', neighborhood: 'Herald Square', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-34th-street-14') },
+  { id: 't4', name: 'AMC Kips Bay 15', neighborhood: 'Kips Bay', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-kips-bay-15') },
+  { id: 't5', name: 'AMC 84th Street 6', neighborhood: 'Upper West Side', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-84th-street-6') },
+  { id: 't6', name: 'AMC 19th St. East 6', neighborhood: 'Flatiron', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-19th-st-east-6') },
+  { id: 't7', name: 'AMC Village 7', neighborhood: 'East Village', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-village-7') },
+  { id: 't8', name: 'AMC Magic Johnson Harlem 9', neighborhood: 'Harlem', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-magic-johnson-harlem-9') },
 ];
+const MILES: Record<string, number> = { t1: 1.2, t2: 1.9, t3: 2.4, t4: 3.1, t5: 0.6, t6: 3.3, t7: 3.9, t8: 2.8 };
 
 const person = (id: string, first: string, last: string, avatarColor: string, moviesSeen: number): Person =>
-  ({ id, firstName: first, lastInitial: last, avatarColor, moviesSeen });
+  ({ id, firstName: first, lastInitial: last, avatarColor, moviesSeen, username: `${id}${last.toLowerCase()}` });
 const people: Record<string, Person> = Object.fromEntries([
   person('maya', 'Maya', 'R', '#7fd1ff', 14), person('dev', 'Dev', 'P', '#b9f27c', 9), person('sam', 'Sam', 'K', '#ffd36b', 22),
   person('lena', 'Lena', 'T', '#d4a5ff', 6), person('omar', 'Omar', 'F', '#ffa98a', 11), person('jo', 'Jo', 'W', '#8affd2', 3),
@@ -50,7 +57,7 @@ const people: Record<string, Person> = Object.fromEntries([
 
 const me: Me = {
   // Signed out until you sign up (any email, any 6-digit code).
-  id: ME, firstName: '', lastInitial: null, avatarColor: '#ff6a4d', moviesSeen: 0,
+  id: ME, firstName: '', lastInitial: null, avatarColor: '#ff6a4d', moviesSeen: 0, username: null,
   email: null, stubsTier: 'a_list', topMovieIds: movies.slice(0, 4).map((m) => m.id),
 };
 people[ME] = me;
@@ -68,7 +75,7 @@ const randomCode = () => Math.random().toString(36).slice(2, 14);
 // theater at the three seeded-group times plus a few more picked from POOL. Seeded groups below use
 // them; if today's time has passed, the seed moves to the next day.
 const TIMES: [number, number][] = [[16, 30], [19, 15], [21, 45]];
-const dayKeys = upcomingDays(7).map((d) => d.key);
+const dayKeys = upcomingDays(7, new Date(), NY).map((d) => d.key);
 const showtimes: Showtime[] = [];
 function showtimeAt(movieId: string, theaterId: string, startsAt: Date, format = 'Standard') {
   const iso = startsAt.toISOString();
@@ -175,17 +182,35 @@ const requireAccount = () => { if (!hasAccount(me)) fail('verification_required'
 const inGroupFor = (showtimeId: string) =>
   groups.some((g) => !g.cancelled && g.showtimeId === showtimeId && ['approved', 'pending'].includes(myStatus(g) ?? ''));
 
+let pendingProfile: { first: string; last: string; username: string } | null = null;
+function applyProfile(first: string, last: string, username: string) {
+  const f = first.trim().replace(/\s+/g, ' ');
+  const u = normalizeUsername(username);
+  if (!f || f.length > 40) fail('invalid_name');
+  if (!USERNAME_RE.test(u)) fail('invalid_username');
+  if (Object.values(people).some((p) => p.id !== ME && p.username === u)) fail('username_taken');
+  me.firstName = f;
+  me.lastInitial = last.trim().slice(0, 1).toUpperCase() || null;
+  me.username = u;
+}
+
 export const mockBackend: Backend = {
   kind: 'mock',
 
   async listMovies() { await wait(); return movies; },
   async listTheaters() { await wait(); return theaters; },
+  async nearbyTheaters(zip, limit = 10): Promise<NearbyTheater[]> {
+    await wait();
+    if (!/^\d{5}$/.test(zip.trim())) fail('unknown_zip');
+    return theaters.map((t) => ({ theater: t, miles: MILES[t.id] })).sort((a, b) => a.miles - b.miles).slice(0, limit);
+  },
+  async noteTheaterPick() { await wait(50); return false; },
   async getShowtime(id) { await wait(); return showtimeDetail(id); },
-  async listShowtimes({ movieId, theaterId }) {
+  async listShowtimes({ movieId, theaterId, theaterIds }) {
     await wait();
     for (const m of movieId ? [movieId] : movies.map((x) => x.id)) sampleShowtimes(m);
     const soon = Date.now() + 5 * 60_000;
-    return showtimes.filter((s) => (!movieId || s.movieId === movieId) && (!theaterId || s.theaterId === theaterId) && Date.parse(s.startsAt) > soon)
+    return showtimes.filter((s) => (!movieId || s.movieId === movieId) && (!theaterId || s.theaterId === theaterId) && (!theaterIds || theaterIds.includes(s.theaterId)) && Date.parse(s.startsAt) > soon)
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   },
 
@@ -354,6 +379,13 @@ export const mockBackend: Backend = {
     friendships.set(id!, 'friends');
     return 'friends';
   },
+  async findUser(username) {
+    await wait();
+    requireAccount();
+    const u = normalizeUsername(username);
+    const p = Object.values(people).find((x) => x.username === u && x.firstName && !blocked.has(x.id));
+    return p ? { person: p, state: p.id === ME ? 'self' : friendships.get(p.id) ?? null } : null;
+  },
   async addFriend(userId) {
     await wait();
     requireAccount();
@@ -405,26 +437,34 @@ export const mockBackend: Backend = {
   async reportUser() { await wait(); },
 
   async getMe() { await wait(60); return { ...me }; },
-  // Demo: any email, and any 6-digit code "arrives".
-  async sendEmailCode(email) {
+  // Demo: any email, and any 6-digit code "arrives". The sign-up profile is applied on confirm, like the server.
+  async sendEmailCode(email, _create, profile) {
     await wait(400);
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) fail('Unable to validate email address');
+    pendingProfile = profile ?? null;
   },
   async confirmEmailCode(email, code) {
     await wait(400);
     if (!/^\d{6}$/.test(code)) fail('invalid_code');
     me.email = email.trim().toLowerCase();
+    if (pendingProfile && !me.username) {
+      try { applyProfile(pendingProfile.first, pendingProfile.last, pendingProfile.username); } catch { /* the app asks again */ }
+    }
+    pendingProfile = null;
   },
-  async setName(first, last) {
+  async usernameAvailable(username) {
+    await wait(150);
+    const u = normalizeUsername(username);
+    return USERNAME_RE.test(u) && !Object.values(people).some((p) => p.id !== ME && p.username === u);
+  },
+  async setProfile(first, last, username) {
     await wait(200);
-    const f = first.trim().replace(/\s+/g, ' ');
     if (!me.email) fail('not_signed_in');
-    if (!f || f.length > 40) fail('invalid_name');
-    me.firstName = f;
-    me.lastInitial = last.trim().slice(0, 1).toUpperCase() || null;
+    applyProfile(first, last, username);
   },
+  onAuthChange() { return () => {}; },
   async signOut() {
     await wait(100);
-    Object.assign(me, { firstName: '', lastInitial: null, email: null });
+    Object.assign(me, { firstName: '', lastInitial: null, email: null, username: null });
   },
 };

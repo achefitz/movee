@@ -30,7 +30,7 @@ export default function ProfileScreen() {
           : <View style={s.blank} />}
         <View>
           <Text style={s.name}>{me && signedIn ? displayName(me) : 'Guest'}</Text>
-          <Meta>{signedIn ? me?.email ?? '' : 'Browse freely. Sign up to join groups.'}</Meta>
+          <Meta>{signedIn ? [me?.username && `@${me.username}`, me?.email].filter(Boolean).join(' · ') : 'Browse freely. Sign up to join groups.'}</Meta>
         </View>
       </View>
 

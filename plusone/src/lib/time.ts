@@ -1,64 +1,97 @@
-// Every theatre is in New York, so all times and day boundaries use New York time,
-// whatever time zone the phone is set to.
-const TZ = 'America/New_York';
+// Times show in the theater's own time zone, whatever the phone is set to. Day chips ("Today",
+// "Tomorrow", "Fri") use the time zone of the area you picked (setHomeTz, from your nearest
+// theater); every function takes an explicit `tz` to use a theater's instead.
+const NY = 'America/New_York';
+let homeTz = NY;
+/** Called when your ZIP's nearest theater is known. */
+export const setHomeTz = (tz: string | null | undefined) => { homeTz = tz || NY; };
+export const getHomeTz = () => homeTz;
 
-const dayKeyFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
-const timeFmt = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
-const weekdayFmt = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short' });
-const monthDayFmt = new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'short', day: 'numeric' });
+type Fmts = { day: Intl.DateTimeFormat; time: Intl.DateTimeFormat; weekday: Intl.DateTimeFormat; monthDay: Intl.DateTimeFormat; wall: Intl.DateTimeFormat; zone: Intl.DateTimeFormat };
+const cache = new Map<string, Fmts>();
+function fmt(tz = homeTz): Fmts {
+  let f = cache.get(tz);
+  if (!f) {
+    f = {
+      day: new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }),
+      time: new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' }),
+      weekday: new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' }),
+      monthDay: new Intl.DateTimeFormat('en-US', { timeZone: tz, month: 'short', day: 'numeric' }),
+      wall: new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }),
+      zone: new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'short' }),
+    };
+    cache.set(tz, f);
+  }
+  return f;
+}
 
-/** "2026-12-09" in New York. */
-export const nyDayKey = (d: Date | string) => dayKeyFmt.format(new Date(d));
+/** "2026-12-09" in `tz` (default: your area). */
+export const dayKey = (d: Date | string, tz?: string) => fmt(tz).day.format(new Date(d));
+/** @deprecated name kept for older call sites; same as dayKey. */
+export const nyDayKey = dayKey;
 
-/** "7:15pm" */
-export const showTime = (iso: string) => timeFmt.format(new Date(iso)).replace(' ', '').toLowerCase();
+/** "7:15pm" in `tz`. */
+export const showTime = (iso: string, tz?: string) => fmt(tz).time.format(new Date(iso)).replace(' ', '').toLowerCase();
+
+/** "CST", "PST": shown next to a time when the theater isn't in your area's time zone. */
+export function zoneSuffix(iso: string, tz?: string | null) {
+  if (!tz || tz === homeTz) return '';
+  const name = fmt(tz).zone.formatToParts(new Date(iso)).find((p) => p.type === 'timeZoneName')?.value;
+  return name ? ` ${name}` : '';
+}
 
 export type Day = { key: string; label: string; date: string };
 
-/** Today plus the next `count - 1` days, labelled like the prototype: Today, Tomorrow, Fri… */
-export function upcomingDays(count = 5, now = new Date()): Day[] {
+/** Today plus the next `count - 1` days: Today, Tomorrow, Fri… */
+export function upcomingDays(count = 5, now = new Date(), tz?: string): Day[] {
   const out: Day[] = [];
-  const [y, m, dd] = nyDayKey(now).split('-').map(Number);
+  const f = fmt(tz);
+  const [y, m, dd] = dayKey(now, tz).split('-').map(Number);
   for (let i = 0; i < count; i++) {
-    // 17:00 UTC is midday in New York in both EST and EDT, so stepping by calendar day never skips one.
-    const d = new Date(Date.UTC(y, m - 1, dd + i, 17));
+    // 20:00 UTC is mid-day in every US time zone, so stepping by calendar day never skips one.
+    const d = new Date(Date.UTC(y, m - 1, dd + i, 20));
     out.push({
-      key: nyDayKey(d),
-      label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : weekdayFmt.format(d),
-      date: monthDayFmt.format(d),
+      key: dayKey(d, tz),
+      label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : f.weekday.format(d),
+      date: f.monthDay.format(d),
     });
   }
   return out;
 }
 
-/** "Today 7:15pm", "Tomorrow 4:30pm", "Fri 9:45pm" */
-export function whenLabel(iso: string, now = new Date()) {
-  const key = nyDayKey(iso);
-  const day = upcomingDays(7, now).find((d) => d.key === key);
-  return `${day ? day.label : monthDayFmt.format(new Date(iso))} ${showTime(iso)}`;
+/** "Today 7:15pm", "Tomorrow 4:30pm", "Fri 9:45pm" (and "CST" when the theater is in another time zone). */
+export function whenLabel(iso: string, now = new Date(), tz?: string | null) {
+  const z = tz ?? undefined;
+  const key = dayKey(iso, z);
+  const day = upcomingDays(7, now, z).find((d) => d.key === key);
+  return `${day ? day.label : fmt(z).monthDay.format(new Date(iso))} ${showTime(iso, z)}${zoneSuffix(iso, tz)}`;
 }
 
 export const runtime = (min: number | null) => (min ? `${Math.floor(min / 60)} hr ${min % 60} min` : '');
 
-/** The instant whose New York wall-clock time is h:m on `dayKey` (handles EST/EDT). */
-export function nyWallTime(dayKey: string, h: number, m: number) {
-  const [y, mo, d] = dayKey.split('-').map(Number);
-  for (const offset of [5, 4]) {
+/** The instant whose wall-clock time in `tz` is h:m on `dayKey` (handles daylight saving). */
+export function wallTime(key: string, h: number, m: number, tz?: string) {
+  const [y, mo, d] = key.split('-').map(Number);
+  const f = fmt(tz);
+  // US time zones are 4 (EDT) to 10 (Hawaii) hours behind UTC.
+  for (let offset = 4; offset <= 11; offset++) {
     const t = new Date(Date.UTC(y, mo - 1, d, h + offset, m));
-    const parts = wallFmt.formatToParts(t);
+    const parts = f.wall.formatToParts(t);
     const get = (type: string) => Number(parts.find((p) => p.type === type)?.value) % 24;
-    if (get('hour') === h && get('minute') === m && nyDayKey(t) === dayKey) return t;
+    if (get('hour') === h && get('minute') === m && dayKey(t, tz) === key) return t;
   }
   return new Date(Date.UTC(y, mo - 1, d, h + 5, m));
 }
-const wallFmt = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
+/** @deprecated same as wallTime. */
+export const nyWallTime = wallTime;
 
-/** [start, end) of a New York day as ISO strings, for range queries. */
-export function nyDayRange(dayKey: string): [string, string] {
-  const [y, mo, d] = dayKey.split('-').map(Number);
-  const next = new Date(Date.UTC(y, mo - 1, d + 1, 17));
-  return [nyWallTime(dayKey, 0, 0).toISOString(), nyWallTime(nyDayKey(next), 0, 0).toISOString()];
+/** [start, end) of a day in `tz` as ISO strings, for range queries. */
+export function dayRange(key: string, tz?: string): [string, string] {
+  const [y, mo, d] = key.split('-').map(Number);
+  const next = new Date(Date.UTC(y, mo - 1, d + 1, 20));
+  return [wallTime(key, 0, 0, tz).toISOString(), wallTime(dayKey(next, tz), 0, 0, tz).toISOString()];
 }
+export const nyDayRange = dayRange;
 
 /**
  * A showtime typed by a person: "7:30pm", "7:30 PM", "19:30", "730p", "7". Without am/pm,

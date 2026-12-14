@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { backend } from './index';
 import type { GroupFilter, ShowtimeFilter } from './backend';
 import type { NewGroupInput, ReportReason, Visibility } from '../lib/types';
+import { DEFAULT_ZIP, setPlaceTz, usePlace } from '../lib/theaterPref';
 
 export const qk = {
   movies: ['movies'] as const,
@@ -14,6 +15,8 @@ export const qk = {
   group: (id: string) => ['group', id] as const,
   messages: (id: string) => ['messages', id] as const,
   me: ['me'] as const,
+  nearby: (zip: string) => ['nearby', zip] as const,
+  user: (username: string) => ['user', username] as const,
   friends: ['friends'] as const,
   // Under 'groups' so every group change (join, leave, invite) refreshes it too.
   friendPlans: ['groups', 'friends'] as const,
@@ -22,8 +25,29 @@ export const qk = {
 export const useMovies = () => useQuery({ queryKey: qk.movies, queryFn: () => backend.listMovies(), staleTime: 10 * 60_000 });
 export const useTheaters = () => useQuery({ queryKey: qk.theaters, queryFn: () => backend.listTheaters(), staleTime: 60 * 60_000 });
 /** AMC's upcoming times for a film; refreshed by the sync every other day, so cache it a while. */
-export const useShowtimes = (f: ShowtimeFilter, enabled = true) =>
-  useQuery({ queryKey: qk.showtimes(f), queryFn: () => backend.listShowtimes(f), staleTime: 15 * 60_000, enabled: enabled && !!(f.movieId || f.theaterId) });
+export const useShowtimes = (f: ShowtimeFilter, enabled = true, pollUntil?: number) =>
+  useQuery({
+    queryKey: qk.showtimes(f), queryFn: () => backend.listShowtimes(f), staleTime: 15 * 60_000,
+    enabled: enabled && !!(f.movieId || f.theaterId || f.theaterIds?.length),
+    // While a theater's first sync runs: check every 8 s until times arrive (or `pollUntil` passes).
+    refetchInterval: (q) => (pollUntil && Date.now() < pollUntil && !q.state.data?.length ? 8000 : false),
+  });
+/**
+ * The 10 AMC theaters nearest your ZIP (Times Square until you enter one), closest first.
+ * Also sets the time zone day labels use, from the nearest theater.
+ */
+export function useNearbyTheaters() {
+  const { zip } = usePlace();
+  const q = useQuery({
+    queryKey: qk.nearby(zip ?? DEFAULT_ZIP), queryFn: () => backend.nearbyTheaters(zip ?? DEFAULT_ZIP), staleTime: 24 * 3_600_000,
+  });
+  const tz = q.data?.[0]?.theater.tz;
+  useEffect(() => { if (tz) setPlaceTz(tz); }, [tz]);
+  return q;
+}
+/** Exact username lookup for adding friends; only runs for something that could be a username. */
+export const useFindUser = (username: string) =>
+  useQuery({ queryKey: qk.user(username), queryFn: () => backend.findUser(username), enabled: /^[a-z0-9_.]{3,20}$/.test(username), staleTime: 30_000 });
 export const useShowtime = (id: string) => useQuery({ queryKey: qk.showtime(id), queryFn: () => backend.getShowtime(id) });
 export const useGroups = (f: GroupFilter) =>
   useQuery({ queryKey: qk.groups(f), queryFn: () => backend.listGroups(f) });
@@ -141,7 +165,8 @@ export function useAddFriendByLink() {
 }
 export function useAddFriend() {
   const done = useInvalidateFriends();
-  return useMutation({ mutationFn: (userId: string) => backend.addFriend(userId), onSuccess: done });
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (userId: string) => backend.addFriend(userId), onSuccess: () => Promise.all([done(), qc.invalidateQueries({ queryKey: ['user'] })]) });
 }
 export function useRespondToFriend() {
   const done = useInvalidateFriends();

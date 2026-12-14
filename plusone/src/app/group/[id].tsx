@@ -86,7 +86,7 @@ export default function GroupScreen() {
   };
   const onInvite = () => {
     const url = ExpoLinking.createURL(`/invite/${g.inviteCode}`);
-    Share.share({ message: `Come see ${st.movie.title} with us, ${whenLabel(st.startsAt)} at ${st.theater.name}. Join on PlusOne: ${url}` });
+    Share.share({ message: `Come see ${st.movie.title} with us, ${whenLabel(st.startsAt, undefined, st.theater.tz)} at ${st.theater.name}. Join on PlusOne: ${url}` });
   };
 
   const myFriends = (friends.data ?? []).filter((f) => f.state === 'friends').map((f) => f.person);
@@ -115,7 +115,7 @@ export default function GroupScreen() {
     <Screen keyboard scrollRef={scroll}>
       <BackButton />
       <H1>{st.movie.title}</H1>
-      <Sub style={{ marginBottom: 14 }}>{st.theater.name} · {whenLabel(st.startsAt)}{g.visibility === 'private' ? ' · Private group' : ''}</Sub>
+      <Sub style={{ marginBottom: 14 }}>{st.theater.name} · {whenLabel(st.startsAt, undefined, st.theater.tz)}{g.visibility === 'private' ? ' · Private group' : ''}</Sub>
 
       {action}
 

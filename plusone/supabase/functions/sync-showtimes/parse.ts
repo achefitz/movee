@@ -17,45 +17,57 @@ export type ParsedShowtime = {
   startsAt: Date;
 };
 
-const TZ = 'America/New_York';
-const dayKeyFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
-const weekdayFmt = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short' });
-const wallFmt = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
+export const DEFAULT_TZ = 'America/New_York';
 
-/** "2026-12-13" in New York. */
-export const nyDayKey = (d: Date) => dayKeyFmt.format(d);
-
-/** Midday in New York `offset` days after `from`'s New York date. */
-function nyNoon(from: Date, offset: number) {
-  const [y, m, d] = nyDayKey(from).split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d + offset, 17));
+const fmts = new Map<string, { day: Intl.DateTimeFormat; weekday: Intl.DateTimeFormat; wall: Intl.DateTimeFormat }>();
+function fmt(tz: string) {
+  let f = fmts.get(tz);
+  if (!f) {
+    f = {
+      day: new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }),
+      weekday: new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' }),
+      wall: new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }),
+    };
+    fmts.set(tz, f);
+  }
+  return f;
 }
 
-/** The instant whose New York wall-clock time is h:m on `dayKey` (handles EST/EDT). Mirrors src/lib/time.ts. */
-export function nyWallTime(dayKey: string, h: number, m: number) {
+/** "2026-12-13" in the theater's time zone. */
+export const localDayKey = (d: Date, tz = DEFAULT_TZ) => fmt(tz).day.format(d);
+
+/** Mid-day (20:00 UTC: 3pm Eastern, 10am Hawaii) `offset` days after `from`'s local date. */
+function midday(from: Date, offset: number, tz: string) {
+  const [y, m, d] = localDayKey(from, tz).split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + offset, 20));
+}
+
+/** The instant whose wall-clock time in `tz` is h:m on `dayKey` (handles daylight saving). Mirrors src/lib/time.ts. */
+export function localWallTime(dayKey: string, h: number, m: number, tz = DEFAULT_TZ) {
   const [y, mo, d] = dayKey.split('-').map(Number);
-  for (const offset of [5, 4]) {
+  // US zones are 4 (EDT) to 10 (Hawaii) hours behind UTC.
+  for (let offset = 4; offset <= 11; offset++) {
     const t = new Date(Date.UTC(y, mo - 1, d, h + offset, m));
-    const parts = wallFmt.formatToParts(t);
+    const parts = fmt(tz).wall.formatToParts(t);
     const get = (type: string) => Number(parts.find((p) => p.type === type)?.value) % 24;
-    if (get('hour') === h && get('minute') === m && nyDayKey(t) === dayKey) return t;
+    if (get('hour') === h && get('minute') === m && localDayKey(t, tz) === dayKey) return t;
   }
   return new Date(Date.UTC(y, mo - 1, d, h + 5, m));
 }
 
-/** Day labels → New York date keys, counted from when the search ran. Unknown labels are dropped. */
-export function dayKeys(labels: string[], fetchedAt: Date): (string | null)[] {
+/** Day labels → local date keys, counted from when the search ran. Unknown labels are dropped. */
+export function dayKeys(labels: string[], fetchedAt: Date, tz = DEFAULT_TZ): (string | null)[] {
   const relative = labels.some((l) => /^(today|tomorrow)\b/i.test(l.trim()));
   return labels.map((raw) => {
     const label = raw.trim().toLowerCase();
-    if (label.startsWith('today')) return nyDayKey(nyNoon(fetchedAt, 0));
-    if (label.startsWith('tomorrow')) return nyDayKey(nyNoon(fetchedAt, 1));
+    if (label.startsWith('today')) return localDayKey(midday(fetchedAt, 0, tz), tz);
+    if (label.startsWith('tomorrow')) return localDayKey(midday(fetchedAt, 1, tz), tz);
     const wd = label.slice(0, 3);
     // With Today/Tomorrow present, weekday names mean 2–7 days out; otherwise the next one (0–6).
     const [from, to] = relative ? [2, 7] : [0, 6];
     for (let i = from; i <= to; i++) {
-      const d = nyNoon(fetchedAt, i);
-      if (weekdayFmt.format(d).toLowerCase() === wd) return nyDayKey(d);
+      const d = midday(fetchedAt, i, tz);
+      if (fmt(tz).weekday.format(d).toLowerCase() === wd) return localDayKey(d, tz);
     }
     return null;
   });
@@ -115,10 +127,10 @@ export function formatLabel(type: string | undefined, extra: string | null) {
 export const normTitle = (s: string) =>
   s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
 
-/** Every showtime in the search result, after `notBefore`. */
-export function parseShowtimes(days: SerpDay[] | undefined, fetchedAt: Date, notBefore = fetchedAt): ParsedShowtime[] {
+/** Every showtime in the search result, after `notBefore`. Times are the theater's local times (`tz`). */
+export function parseShowtimes(days: SerpDay[] | undefined, fetchedAt: Date, notBefore = fetchedAt, tz = DEFAULT_TZ): ParsedShowtime[] {
   if (!Array.isArray(days)) return [];
-  const keys = dayKeys(days.map((d) => d.day ?? ''), fetchedAt);
+  const keys = dayKeys(days.map((d) => d.day ?? ''), fetchedAt, tz);
   const out: ParsedShowtime[] = [];
   days.forEach((day, i) => {
     const key = keys[i];
@@ -132,8 +144,8 @@ export function parseShowtimes(days: SerpDay[] | undefined, fetchedAt: Date, not
           const hm = parseClock(t);
           if (!hm) continue;
           // Shows listed after midnight (12:15am) belong to the night they're listed under.
-          const dayKey = hm[0] < 4 ? nyDayKey(nyNoon(nyWallTime(key, 12, 0), 1)) : key;
-          const startsAt = nyWallTime(dayKey, hm[0], hm[1]);
+          const dayKey = hm[0] < 4 ? localDayKey(midday(localWallTime(key, 12, 0, tz), 1, tz), tz) : key;
+          const startsAt = localWallTime(dayKey, hm[0], hm[1], tz);
           if (startsAt > notBefore) out.push({ title, format, startsAt });
         }
       }

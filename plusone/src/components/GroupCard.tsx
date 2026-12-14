@@ -17,9 +17,9 @@ export function GroupCard({ group, showMovie, showTime: byTime }: { group: Group
   const n = going.length;
   const hostLine = `${host ? `${displayName(host)}’s group` : 'Hosted'} · ${group.joinMode === 'open' ? 'Open to join' : 'Approval to join'}`;
   const title = showMovie ? group.showtime.movie.title
-    : byTime ? `${showTime(group.showtime.startsAt)} · ${group.showtime.theater.name}`
+    : byTime ? `${showTime(group.showtime.startsAt, group.showtime.theater.tz)} · ${group.showtime.theater.name}`
     : `${host ? displayName(host) : 'Host'}’s group`;
-  const sub = showMovie ? `${group.showtime.theater.name} · ${whenLabel(group.showtime.startsAt)}`
+  const sub = showMovie ? `${group.showtime.theater.name} · ${whenLabel(group.showtime.startsAt, undefined, group.showtime.theater.tz)}`
     : byTime ? hostLine
     : `Hosted · ${group.joinMode === 'open' ? 'Open to join' : 'Approval to join'}`;
   const status = group.myStatus === 'pending' ? ' · Request sent' : group.visibility === 'private' ? ' · Private' : '';

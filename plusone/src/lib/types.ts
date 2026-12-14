@@ -23,8 +23,15 @@ export type Theater = {
   id: string;
   name: string;
   neighborhood: string;
+  city: string | null;
+  state: string | null;
+  /** IANA time zone, e.g. "America/Chicago". Showtimes display in it. */
+  tz: string;
   ticketUrl: string | null;
 };
+
+/** A theater near the ZIP you entered, with straight-line distance. */
+export type NearbyTheater = { theater: Theater; miles: number };
 
 export type Showtime = {
   id: string;
@@ -44,6 +51,8 @@ export type Person = {
   lastInitial: string | null;
   avatarColor: string;
   moviesSeen: number;
+  /** Lower case, no "@". Null for people who haven't finished signing up. */
+  username: string | null;
 };
 
 export type Member = { person: Person; status: MemberStatus; seat: string | null };
@@ -87,7 +96,7 @@ export type Me = Person & {
 export type NewGroupInput = {
   movieId: string;
   theaterId: string;
-  /** ISO time; the New York wall-clock time the host entered. */
+  /** ISO time; the wall-clock time the host entered, in the theater's time zone. */
   startsAt: string;
   capacity: number;
   joinMode: JoinMode;
@@ -111,5 +120,12 @@ export const approvedMembers = (g: Group) => g.members.filter((m) => m.status ==
 export const displayName = (p: Pick<Person, 'firstName' | 'lastInitial'>) =>
   p.lastInitial ? `${p.firstName} ${p.lastInitial}.` : p.firstName || 'Member';
 
-/** Has a PlusOne account: signed in with a first name. What joining, hosting and adding friends need. */
-export const hasAccount = (me: Me | null | undefined) => !!me?.email && !!me.firstName;
+/** Has a PlusOne account: signed in with a first name and a username. What joining, hosting and adding friends need. */
+export const hasAccount = (me: Me | null | undefined) => !!me?.email && !!me.firstName && !!me.username;
+
+/** Someone found by username, and where you stand with them ('self' if it's you). */
+export type UserSearchResult = { person: Person; state: FriendState | 'self' | null };
+
+/** "@Cal.S " → "cal.s"; the rule the server uses. */
+export const normalizeUsername = (s: string) => s.trim().replace(/^@/, '').toLowerCase();
+export const USERNAME_RE = /^[a-z0-9_.]{3,20}$/;

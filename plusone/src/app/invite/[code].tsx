@@ -31,7 +31,7 @@ export default function InviteScreen() {
       <BackButton />
       <Sub style={{ marginTop: 12 }}>{p.hostName} invited you to</Sub>
       <H1>{p.showtime.movie.title}</H1>
-      <Sub style={{ marginBottom: 20 }}>{p.showtime.theater.name} · {whenLabel(p.showtime.startsAt)} · {p.memberCount} of {p.capacity} going</Sub>
+      <Sub style={{ marginBottom: 20 }}>{p.showtime.theater.name} · {whenLabel(p.showtime.startsAt, undefined, p.showtime.theater.tz)} · {p.memberCount} of {p.capacity} going</Sub>
       <Button label={full ? 'Group is full' : 'Join private group'} disabled={full} loading={join.isPending} onPress={onJoin} />
       <Note>Groups meet only inside the theater.</Note>
     </Screen>

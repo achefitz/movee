@@ -1,23 +1,37 @@
-// Pulls the next week of showtimes for PlusOne's AMC theaters into Postgres, from Google's
-// showtimes box via SerpApi (one search per theater covers about 7 days).
+// Pulls the next week of showtimes for AMC theaters into Postgres, from Google's showtimes box via
+// SerpApi (one search per theater covers about 7 days).
 //
-// Runs every other day from pg_cron (see README, "Real showtimes"). SerpApi's free plan is 250
-// searches a month: 8 theaters every 2 days is about 120. A theater synced in the last 36 hours is
-// skipped, so extra calls don't burn searches; POST {"force": true} to sync anyway, or
-// {"theater": "amc-empire-25"} to sync one.
+// Which theaters: the ones marked always_sync (the Manhattan eight) plus any theater someone chose
+// in the app in the last 7 days (theaters.picked_at). Each is searched at most once every 36 hours.
+// pg_cron calls this hourly (cheap when nothing is due), and note_theater_pick() calls it with
+// {"theater": "<provider_id>"} the first time someone picks a theater, so its times show up in a minute.
+//
+// SerpApi's free plan is 250 searches a month. Searches are counted in showtime_syncs; picked theaters
+// stop being searched once the month's budget (SERPAPI_MONTHLY_BUDGET, default 240) minus what the
+// always_sync theaters still need this month is spent. {"force": true} ignores the 36 hours (not the budget).
 //
 // Secrets (supabase secrets set ...): SERPAPI_KEY, TMDB_READ_ACCESS_TOKEN, CRON_SECRET.
 // Deploy with --no-verify-jwt: callers authenticate with CRON_SECRET instead.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { normTitle, parseShowtimes, type SerpDay } from './parse.ts';
+import { DEFAULT_TZ, normTitle, parseShowtimes, type SerpDay } from './parse.ts';
 import { findMovie } from './tmdb.ts';
 
 const SKIP_IF_SYNCED_WITHIN_H = 36;
+const PICKED_WITHIN_DAYS = 7;
+const MAX_PER_RUN = 12; // keeps a run well inside the Edge Function's time limit
+const MONTHLY_BUDGET = Number(Deno.env.get('SERPAPI_MONTHLY_BUDGET') ?? 240);
 
-async function serpShowtimes(theaterName: string): Promise<SerpDay[] | undefined> {
+type Theater = {
+  id: string; provider_id: string; name: string; city: string | null; state: string | null; tz: string | null;
+  ticket_url: string | null; always_sync: boolean; picked_at: string | null;
+};
+
+async function serpShowtimes(t: Theater): Promise<SerpDay[] | undefined> {
   const url = new URL('https://serpapi.com/search.json');
+  const place = t.city && t.state ? ` ${t.city} ${t.state}` : '';
   url.search = new URLSearchParams({
-    engine: 'google', q: `${theaterName} showtimes`, location: 'New York, New York, United States', hl: 'en', gl: 'us',
+    engine: 'google', q: `${t.name}${place} showtimes`, hl: 'en', gl: 'us',
+    ...(place ? {} : { location: 'New York, New York, United States' }),
     api_key: Deno.env.get('SERPAPI_KEY') ?? '',
   }).toString();
   const res = await fetch(url);
@@ -42,18 +56,46 @@ Deno.serve(async (req) => {
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const must = <T>({ data, error }: { data: T; error: { message: string } | null }) => {
     if (error) throw new Error(error.message);
-    return data;
+    return data as NonNullable<T>;
   };
 
   try {
-    let theaters = must(await admin.from('theaters').select('id, provider_id, name, ticket_url').order('name'));
-    if (opts.theater) theaters = theaters.filter((t) => t.provider_id === opts.theater);
-    if (!opts.force) {
-      const since = new Date(Date.now() - SKIP_IF_SYNCED_WITHIN_H * 3_600_000).toISOString();
-      const recent = must(await admin.from('showtime_syncs').select('theater_id').eq('ok', true).gt('ran_at', since));
-      const done = new Set(recent.map((r) => r.theater_id));
-      theaters = theaters.filter((t) => !done.has(t.id));
+    const cols = 'id, provider_id, name, city, state, tz, ticket_url, always_sync, picked_at';
+    const pickedSince = new Date(Date.now() - PICKED_WITHIN_DAYS * 86_400_000).toISOString();
+    let theaters: Theater[] = opts.theater
+      ? must(await admin.from('theaters').select(cols).eq('provider_id', opts.theater))
+      : must(await admin.from('theaters').select(cols).or(`always_sync.eq.true,picked_at.gt.${pickedSince}`));
+
+    // Last good sync per theater: skip recent ones, and do never-synced (someone is waiting) then oldest first.
+    const since = new Date(Date.now() - SKIP_IF_SYNCED_WITHIN_H * 3_600_000).toISOString();
+    const lastOk = new Map<string, string>();
+    const ids = theaters.map((t) => t.id);
+    for (let i = 0; i < ids.length; i += 200) {
+      for (const r of must(await admin.from('showtime_syncs').select('theater_id, ran_at').eq('ok', true)
+        .in('theater_id', ids.slice(i, i + 200)).order('ran_at', { ascending: false }).limit(2000))) {
+        if (!lastOk.has(r.theater_id)) lastOk.set(r.theater_id, r.ran_at);
+      }
     }
+    if (!opts.force) theaters = theaters.filter((t) => !(lastOk.get(t.id)! > since));
+    theaters.sort((a, b) => (lastOk.get(a.id) ?? '').localeCompare(lastOk.get(b.id) ?? '') || a.name.localeCompare(b.name));
+
+    // Monthly budget. The always_sync theaters each need about one search every 2 days for the rest of
+    // the month; picked theaters only get what's left over.
+    const now = new Date();
+    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+    const { count } = await admin.from('showtime_syncs').select('id', { count: 'exact', head: true }).gte('ran_at', monthStart);
+    let used = count ?? 0;
+    const daysLeft = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate() - now.getUTCDate() + 1;
+    const { count: alwaysCount } = await admin.from('theaters').select('id', { count: 'exact', head: true }).eq('always_sync', true);
+    const reserve = (alwaysCount ?? 0) * Math.ceil(daysLeft / 2);
+    const skipped: string[] = [];
+    const later: string[] = [];
+    theaters = theaters.filter((t) => {
+      if (!(t.always_sync ? used < MONTHLY_BUDGET : used + reserve < MONTHLY_BUDGET)) return void skipped.push(t.name), false;
+      if (used - (count ?? 0) >= MAX_PER_RUN) return void later.push(t.name), false;
+      used++;
+      return true;
+    });
 
     // Films we already know, by normalized title, so TMDB is only asked about new ones.
     const known = new Map<string, string>();
@@ -78,7 +120,7 @@ Deno.serve(async (req) => {
     for (const t of theaters) {
       const fetchedAt = new Date();
       try {
-        const parsed = parseShowtimes(await serpShowtimes(t.name), fetchedAt, new Date(fetchedAt.getTime() + 5 * 60_000));
+        const parsed = parseShowtimes(await serpShowtimes(t), fetchedAt, new Date(fetchedAt.getTime() + 5 * 60_000), t.tz ?? DEFAULT_TZ);
         // One row per film, theater and minute (the database's rule); two formats at the same minute share it.
         const slots = new Map<string, Record<string, unknown>>();
         for (const p of parsed) {
@@ -120,9 +162,12 @@ Deno.serve(async (req) => {
     // The film list follows the showtimes (most showtimes first). Only after a clean run, so a
     // failed search never hides films.
     const failed = Object.values(report).some((v) => typeof v === 'string');
-    const listed = failed ? null : must(await admin.rpc('refresh_movie_list'));
+    const listed = failed || !theaters.length ? null : must(await admin.rpc('refresh_movie_list'));
 
-    return Response.json({ theaters: report, unmatched: [...unmatched.values()], films_listed: listed });
+    return Response.json({
+      theaters: report, unmatched: [...unmatched.values()], films_listed: listed,
+      searches_this_month: used, over_budget: skipped, next_run: later,
+    });
   } catch (e) {
     return new Response(e instanceof Error ? e.message : String(e), { status: 500 });
   }

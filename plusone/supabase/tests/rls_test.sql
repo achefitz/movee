@@ -4,8 +4,8 @@ create function public.t(label text, q text) returns text language plpgsql as $f
 declare r text; begin execute q into r; return label || ': ok ' || coalesce(r, ''); exception when others then return label || ': ERR ' || sqlerrm; end $f$;
 grant execute on function public.t to anon, authenticated;
 insert into auth.users values ('aaaaaaaa-0000-0000-0000-000000000000'),('bbbbbbbb-0000-0000-0000-000000000000'),('cccccccc-0000-0000-0000-000000000000'),('dddddddd-0000-0000-0000-000000000000');
--- An account = signed in (email + password) with a first name. C has no name yet.
-update profiles set first_name = upper(left(id::text,1)) where id::text not like 'c%';
+-- An account = signed in with a first name and a username. C has neither yet.
+update profiles set first_name = upper(left(id::text,1)), username = 'user_' || left(id::text,1) where id::text not like 'c%';
 select id as s1 from showtimes where starts_at > now() + interval '1 day' order by provider_id limit 1 \gset
 select id as s2 from showtimes where starts_at > now() + interval '1 day' order by provider_id offset 1 limit 1 \gset
 set role authenticated;
@@ -52,8 +52,10 @@ select block_user('aaaaaaaa-0000-0000-0000-000000000000');
 select t('D joins g1 where nobody blocked (expect approved)', format($$select join_group(%L)::text$$, :'g1'));
 set request.jwt.claim.sub = 'cccccccc-0000-0000-0000-000000000000';
 select t('C is_verified before a name (expect false)', $$select is_verified()::text$$);
-select t('C sets name', $$select set_my_name('Cee', 'Dee')::text$$);
-select t('C is_verified with a name (expect true)', $$select is_verified()::text$$);
+select t('C sets only a name (expect ok)', $$select set_my_name('Cee', 'Dee')::text$$);
+select t('C with a name but no username is not an account yet (expect false)', $$select is_verified()::text$$);
+select t('C sets name + username (expect ok)', $$select set_my_profile('Cee', 'Dee', 'cee')::text$$);
+select t('C is an account now (expect true)', $$select is_verified()::text$$);
 select t('C name stored as first name + last initial (expect Cee D)', $$select first_name || ' ' || last_initial from profiles where id = auth.uid()$$);
 select t('C blank name (expect invalid_name)', $$select set_my_name('   ', 'x')::text$$);
 select t('C preview invite', format($$select (member_count||'/'||capacity) from preview_invite(%L)$$, :'code'));
@@ -69,7 +71,7 @@ insert into auth.users (id) values
   ('eeeeeeee-0000-0000-0000-000000000000'), ('ffffffff-0000-0000-0000-000000000000'),
   ('99999999-0000-0000-0000-000000000000'), ('88888888-0000-0000-0000-000000000000');
 -- H signed up but never gave a name.
-update profiles set first_name = upper(left(id::text,1)) where id::text ~ '^(e|f|9)';
+update profiles set first_name = upper(left(id::text,1)), username = 'user_' || left(id::text,1) where id::text ~ '^(e|f|9)';
 select id as s3 from showtimes where starts_at > now() + interval '1 day' order by provider_id offset 2 limit 1 \gset
 select id as s4 from showtimes where starts_at > now() + interval '1 day' order by provider_id offset 3 limit 1 \gset
 set role authenticated;
@@ -187,3 +189,43 @@ set role service_role;
 select t('service refreshes the film list (expect >0)', $$select (refresh_movie_list() > 0)::text$$);
 select t('films without showtimes or groups drop off (expect 0)', $$select count(*)::text from movies m where in_theaters and not exists (select 1 from showtimes s where s.movie_id = m.id and s.starts_at > now())$$);
 select t('the busiest film is ranked first (expect true)', $$select (rank = 1)::text from movies m order by (select count(*) from showtimes s where s.movie_id = m.id and s.source = 'provider' and s.starts_at > now()) desc limit 1$$);
+-- All theaters by ZIP (0008): nearest first, unknown ZIP gives nothing, anyone can ask.
+reset role;
+insert into auth.users (id) values ('12121212-0000-0000-0000-000000000000');
+set role anon;
+reset request.jwt.claim.sub;
+select t('anon: nearest to 10023 is Lincoln Square (expect AMC Lincoln Square 13)', $$select t.name from nearest_theaters('10023') n join theaters t on t.id = n.theater_id limit 1$$);
+select t('anon: 10 nearest (expect 10)', $$select count(*)::text from nearest_theaters('10023')$$);
+select t('anon: unknown ZIP (expect 0)', $$select count(*)::text from nearest_theaters('00000')$$);
+select t('anon: Phoenix theaters use Phoenix time (expect America/Phoenix)', $$select t.tz from nearest_theaters('85016') n join theaters t on t.id = n.theater_id limit 1$$);
+select t('anon: note a pick, no Vault secrets here (expect ok false)', $$select note_theater_pick((select id from theaters where provider_id = 'amc-el-paso-16'))::text$$);
+select t('anon: picked_at set (expect true)', $$select (picked_at is not null)::text from theaters where provider_id = 'amc-el-paso-16'$$);
+-- Usernames (0008).
+select t('anon: user_a taken (expect false)', $$select username_available('user_a')::text$$);
+select t('anon: @New_Name free, any case (expect true)', $$select username_available('@New_Name')::text$$);
+select t('anon: bad username (expect false)', $$select username_available('no spaces!')::text$$);
+select t('anon: find_user (expect permission denied)', $$select count(*)::text from find_user('user_a')$$);
+set role authenticated;
+set request.jwt.claim.sub = '12121212-0000-0000-0000-000000000000';
+select t('K without a profile is not an account (expect false)', $$select is_verified()::text$$);
+select t('K takes user_a (expect username_taken)', $$select set_my_profile('Cal', 'Smith', 'user_a')::text$$);
+select t('K bad username (expect invalid_username)', $$select set_my_profile('Cal', 'Smith', 'a')::text$$);
+select t('K sets name + @Cal.S (expect ok)', $$select set_my_profile('Cal', 'smith', '@Cal.S')::text$$);
+select t('K is an account now, saved lower case (expect true cal.s S)', $$select is_verified()::text || ' ' || username || ' ' || last_initial from profiles where id = auth.uid()$$);
+select t('K sets username directly (expect permission denied)', $$update profiles set username = 'zzz' where id = auth.uid() returning 1$$);
+select t('K finds user_d (expect D none)', $$select first_name || ' ' || coalesce(friend_state, 'none') from find_user('USER_D')$$);
+select t('K finds self (expect self)', $$select friend_state from find_user('cal.s')$$);
+select t('K adds D by username (expect outgoing)', $$select send_friend_request((select id from find_user('user_d')))$$);
+
+-- One-step sign-up (0008): name + username sent with the email become the profile on confirmation.
+reset role;
+insert into auth.users (id, raw_user_meta_data) values
+  ('13131313-0000-0000-0000-000000000000', '{"first_name":" Sam ","last_name":"rivera","username":"@Sam.R"}'),
+  ('14141414-0000-0000-0000-000000000000', '{"first_name":"Tia","last_name":"","username":"user_a"}');
+select t('signup: nothing before the email is confirmed (expect ok |)',
+  $$select coalesce(first_name,'') || '|' || coalesce(username,'') from profiles where id = '13131313-0000-0000-0000-000000000000'$$);
+update auth.users set email_confirmed_at = now() where id in ('13131313-0000-0000-0000-000000000000', '14141414-0000-0000-0000-000000000000');
+select t('signup: confirmed → profile filled (expect ok Sam|R|sam.r)',
+  $$select first_name || '|' || last_initial || '|' || username from profiles where id = '13131313-0000-0000-0000-000000000000'$$);
+select t('signup: taken username leaves profile blank (expect ok |)',
+  $$select coalesce(first_name,'') || '|' || coalesce(username,'') from profiles where id = '14141414-0000-0000-0000-000000000000'$$);

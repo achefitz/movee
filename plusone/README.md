@@ -30,8 +30,22 @@ TMDB_READ_ACCESS_TOKEN=... node scripts/fetch-tmdb.mjs
 **Real AMC times, from Google.** The `sync-showtimes` Edge Function searches Google for each theater's
 showtimes through [SerpApi](https://serpapi.com/showtimes-results) (one search returns about a week),
 matches each film to TMDB (adding films that aren't loaded yet, with posters), and saves the times with
-their format (IMAX, Dolby Cinema, 70mm…). It runs every other day: 8 theaters × 15 runs ≈ 120 searches a
-month, inside SerpApi's free 250. Times AMC drops are removed unless a group is already on them.
+their format (IMAX, Dolby Cinema, 70mm…), in the theater's own time zone. Times AMC drops are removed
+unless a group is already on them.
+
+**Which theaters.** All 519 US AMCs are loaded (`supabase/theaters.sql`), but only theaters people use
+are searched: the 8 Manhattan ones (`always_sync`) plus any theater someone picked in the last 7 days.
+The first time someone picks a theater, `note_theater_pick()` asks the function to fetch it right away
+(times show up in about a minute). pg_cron calls it hourly; each theater is searched at most once every
+36 hours. SerpApi's free plan is 250 searches a month: the function counts its searches and stops
+searching newly picked theaters once the month's budget (`SERPAPI_MONTHLY_BUDGET`, default 240) minus
+what the Manhattan eight still need (about 8 every 2 days) is used.
+
+**Near you.** On Movies you enter a ZIP (kept on the device) and get the 10 nearest AMCs as a list
+(`nearest_theaters()`, straight-line miles from the ZIP's centroid; `supabase/zips.sql` has every US ZIP
+from the Census Gazetteer). Pick one, or all ten. Film pages and the start-a-group form only show
+theaters near you. Showtimes are split by format, premium first (IMAX, Dolby Cinema, PRIME…, Standard
+last), like the AMC app.
 After a clean run the film list follows the showtimes (`refresh_movie_list()`): films playing at our
 AMCs are listed, most showtimes first, and films with no upcoming times drop off unless a group is going.
 
@@ -61,14 +75,17 @@ To use Supabase, copy `.env.example` to `.env` and fill in the project URL and a
 | `(tabs)/profile` | Profile, your email (only you see it), AMC Stubs tier, top 4 films, safety, sign out |
 | `(tabs)/groups` | My Groups |
 | `(tabs)/friends` | Friends, each with their upcoming groups and a one-tap Join; friend requests |
-| `friends/add` | Your friend link: text it, copy it, or make a new one |
+| `friends/add` | Add a friend by @username, or text / copy / renew your friend link |
 | `add/[code]` | Someone's friend link: one tap to add them (signs you up first if needed) |
 | `invite/[code]` | Private group invite link |
 
 ## Supabase setup
 
-1. `supabase db push` applies `supabase/migrations/` (`0001_init.sql` … `0007_movie_list_from_showtimes.sql`).
-2. Load `supabase/seed.sql` (8 Manhattan AMC theaters; safe to run again) and `supabase/movies.sql` (the films now playing).
+1. `supabase db push` applies `supabase/migrations/` (`0001_init.sql` … `0008_all_theaters_usernames.sql`).
+2. Load `supabase/seed.sql` (8 Manhattan AMC theaters; safe to run again), `supabase/theaters.sql` (every US AMC),
+   `supabase/zips.sql` (ZIP centroids, about 1 MB) and `supabase/movies.sql` (the films now playing).
+   `theaters.sql` and `zips.sql` come from `node scripts/theaters-sql.mjs <amc_theatres_us.geojson> <2024_Gaz_zcta_national.txt>`
+   (All the Places' AMC spider output and the Census ZCTA gazetteer).
    To refresh the films: `node scripts/fetch-tmdb.mjs`, then `node scripts/movies-sql.mjs`, then run the
    new `movies.sql` again. Films that dropped off the list are hidden, not deleted.
 3. **Email sign-in codes.** In **Authentication → Sign In / Providers → Email**, keep Email on. Then:
@@ -92,11 +109,13 @@ To use Supabase, copy `.env.example` to `.env` and fill in the project URL and a
    ```bash
    curl -X POST https://<project-ref>.supabase.co/functions/v1/sync-showtimes -H "Authorization: Bearer <CRON_SECRET>"
    ```
-   Then schedule it every other day. In **Database → Extensions** turn on `pg_cron` and `pg_net`, store the
-   secret in Vault, and add the job in the SQL editor:
+   Then schedule it hourly (cheap: it only searches theaters that are due). In **Database → Extensions**
+   turn on `pg_cron` and `pg_net`, store the secret and the function's URL in Vault (picking a theater
+   uses both), and add the job in the SQL editor:
    ```sql
    select vault.create_secret('<CRON_SECRET>', 'sync_showtimes_secret');
-   select cron.schedule('sync-showtimes', '17 10 */2 * *', $$
+   select vault.create_secret('https://<project-ref>.supabase.co/functions/v1/sync-showtimes', 'sync_showtimes_url');
+   select cron.schedule('sync-showtimes', '17 * * * *', $$
      select net.http_post(
        url := 'https://<project-ref>.supabase.co/functions/v1/sync-showtimes',
        headers := jsonb_build_object('Authorization', 'Bearer ' ||
@@ -105,10 +124,16 @@ To use Supabase, copy `.env.example` to `.env` and fill in the project URL and a
    $$);
    ```
    Each theater is searched at most once every 36 hours, however often it's called; `{"force": true}` in the
-   body overrides that, `{"theater": "amc-empire-25"}` syncs one. `showtime_syncs` logs every run.
+   body overrides that, `{"theater": "amc-empire-25"}` syncs one. `showtime_syncs` logs every run, and the
+   function's answer includes `searches_this_month`.
 
-Accounts are an email and a name, no password: each sign-in emails a 6-digit code (Supabase email OTP), so
-there's nothing to forget or reset. Nobody's email is shown to anyone. There's no ID check; the Persona ID +
+Accounts are a name, a username and an email, no password. Sign-up is one form (first name, last name,
+username with a live availability check, email); the name and username are sent along with the email
+request, and the database applies them when the email is confirmed (`apply_signup_profile`), by the
+6-digit code or the link in the same email, so confirming lands you in the app. Usernames are
+3–20 lower-case letters, digits, `_` or `.`, unique, and unclaimed until the email is confirmed. Signing
+in later is email + code. Friends can add you by username (exact match only, `find_user()`) or with
+your friend link, so there's nothing to forget or reset. Nobody's email is shown to anyone. There's no ID check; the Persona ID +
 selfie flow can be brought back from git history (`supabase/functions/persona-*`).
 
 ## Hosting on Render (free)

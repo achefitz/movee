@@ -153,11 +153,11 @@ function PlanLine({ plan }: { plan: FriendPlan }) {
   const st = g.showtime;
   return (
     <Pressable accessibilityRole="button"
-      accessibilityLabel={`${plan.friend.firstName}: ${st.movie.title}, ${whenLabel(st.startsAt)}, ${st.theater.name}`}
+      accessibilityLabel={`${plan.friend.firstName}: ${st.movie.title}, ${whenLabel(st.startsAt, undefined, st.theater.tz)}, ${st.theater.name}`}
       onPress={() => router.push(`/group/${g.id}`)} style={({ pressed }) => [s.plan, pressed && { opacity: 0.85 }]}>
       <View style={s.mid}>
         <Text style={s.planTitle} numberOfLines={1}>🎬 {st.movie.title}</Text>
-        <Text style={s.meta} numberOfLines={1}>{whenLabel(st.startsAt)} · {st.theater.name}</Text>
+        <Text style={s.meta} numberOfLines={1}>{whenLabel(st.startsAt, undefined, st.theater.tz)} · {st.theater.name}</Text>
         <Text style={s.meta}>
           {going} of {g.capacity} going · {g.visibility === 'private' ? 'Private' : 'Public'}
           {invitedYou && g.myStatus !== 'approved' ? <Text style={s.invited}> · Invited you</Text> : null}

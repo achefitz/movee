@@ -3,7 +3,7 @@ import { GroupCard } from '../../components/GroupCard';
 import { Screen } from '../../components/Screen';
 import { BackButton, Button, ErrorView, H1, H2, Loading, Sub } from '../../components/ui';
 import { useGroups, useMyGroups, useShowtime } from '../../data/hooks';
-import { nyDayKey, showTime, whenLabel } from '../../lib/time';
+import { dayKey, showTime, whenLabel } from '../../lib/time';
 import { useSignedInAction } from '../../lib/authGate';
 
 /** All public groups going to one showtime, and the way to start another. */
@@ -21,14 +21,14 @@ export default function ShowtimeScreen() {
   const n = list.length;
   // Same film, theater and time, already filled in.
   const startGroup = () => signedIn(() => router.push({ pathname: '/group/new', params: {
-    movieId: st.data.movieId, theaterId: st.data.theaterId, day: nyDayKey(st.data.startsAt), time: showTime(st.data.startsAt),
+    movieId: st.data.movieId, theaterId: st.data.theaterId, day: dayKey(st.data.startsAt, st.data.theater.tz), time: showTime(st.data.startsAt, st.data.theater.tz),
   } }));
 
   return (
     <Screen>
       <BackButton />
       <H1>{st.data.movie.title}</H1>
-      <Sub>{st.data.theater.name} · {whenLabel(st.data.startsAt)}{st.data.format !== 'Standard' ? ` · ${st.data.format}` : ''}</Sub>
+      <Sub>{st.data.theater.name} · {whenLabel(st.data.startsAt, undefined, st.data.theater.tz)}{st.data.format !== 'Standard' ? ` · ${st.data.format}` : ''}</Sub>
 
       <H2>{groups.isPending ? 'Groups' : n ? `${n} group${n > 1 ? 's' : ''} going` : 'No groups yet'}</H2>
       {groups.isPending ? <Loading />

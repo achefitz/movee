@@ -31,7 +31,11 @@ export function PersonRow({ person, tag, right }: { person: Person; tag?: string
           <Text style={s.name} numberOfLines={1}>
             {displayName(person)}{tag ? <Text style={s.tag}> · {tag}</Text> : null}
           </Text>
-          {person.moviesSeen > 0 && <Text style={s.tag}>{person.moviesSeen} movies with PlusOne</Text>}
+          {(person.username || person.moviesSeen > 0) && (
+            <Text style={s.tag} numberOfLines={1}>
+              {[person.username && `@${person.username}`, person.moviesSeen > 0 && `${person.moviesSeen} movies with PlusOne`].filter(Boolean).join(' · ')}
+            </Text>
+          )}
         </View>
       </View>
       {right}

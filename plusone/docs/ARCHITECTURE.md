@@ -5,7 +5,7 @@
 ```
 Expo app ──(supabase-js, RLS)──▶ Supabase Postgres
    │                              ▲   ▲
-   │ realtime (messages)          │   │ upsert every other day (pg_cron)
+   │ realtime (messages)          │   │ upsert hourly (pg_cron) + on first pick
    │                              │   └── edge fn: sync-showtimes ◀── SerpApi (Google showtimes) + TMDB
    └─ email sign-in with a 6-digit code (Supabase Auth email OTP, sent through your SMTP)
 ```
@@ -16,6 +16,11 @@ Expo app ──(supabase-js, RLS)──▶ Supabase Postgres
   films are added with posters and `in_theaters = true`), upserts on `(movie_id, theater_id,
   starts_at)`, and removes dropped times that have no group (`prune_provider_showtimes`).
   `showtime_syncs` logs each theater's run and stops repeat searches within 36 hours.
+  Only `always_sync` theaters and ones picked in the last 7 days (`theaters.picked_at`, set by
+  `note_theater_pick()`, which also triggers a first fetch through pg_net) are searched, inside a
+  monthly SerpApi budget. Times are parsed in the theater's `tz`, and the app shows them in it.
+* **Theaters near you.** `theaters` has all US AMCs (city, state, zip, `tz`); `zip_codes` has
+  ZIP centroids. `nearest_theaters(zip, 10)` orders by haversine miles (`miles()`).
 * **Hosts can still type a time.** The app shows the synced times as buttons;
   `create_group_at(movie, theater, starts_at, …)` validates the time (5 min to 14 days out)
   and that the film is `in_theaters`, reuses the synced row for that minute or inserts one
@@ -30,15 +35,19 @@ Expo app ──(supabase-js, RLS)──▶ Supabase Postgres
   `security definer` Postgres functions. Clients cannot insert into `groups` or
   `group_members` directly, so capacity, account and block rules can't be
   skipped.
-* An account is a signed-in user (email, no password) with a first name (`is_verified()`,
-  kept under its old name; set via `set_my_name()`). No ID check for now.
+* An account is a signed-in user (email, no password) with a first name and a username
+  (`is_verified()`, kept under its old name). Sign-up sends name + username as auth user
+  metadata; the `apply_signup_profile` trigger copies them into `profiles` when the email is
+  confirmed. `set_my_profile()` sets them later (or when the username was taken meanwhile).
+  `find_user(username)` looks someone up to add them. No ID check for now.
 
 ## Tables
 
 | Table | What it holds | Notes |
 |---|---|---|
-| `profiles` | first name, last initial, avatar colour, AMC Stubs tier, top 4 films | 1:1 with `auth.users`. Email stays in `auth.users` and is never exposed. Name is set at sign-up (`set_my_name`), last initial only. |
-| `theaters` | AMC NYC theatres: name, neighbourhood, address, lat/lng, ticket URL | `provider_id` unique, for upserts. |
+| `profiles` | first name, last initial, `username`, avatar colour, AMC Stubs tier, top 4 films | 1:1 with `auth.users`. Email stays in `auth.users` and is never exposed. Name and username come from sign-up (last initial only). |
+| `theaters` | every US AMC: name, neighbourhood, address, city/state/zip, lat/lng, `tz`, ticket URL, `always_sync`, `picked_at` | `provider_id` unique, for upserts. |
+| `zip_codes` | US ZIP centroids (lat/lng) | Readable by anyone; for `nearest_theaters`. |
 | `movies` | title, genre, MPAA rating, runtime, poster URL, fallback gradient colours | `provider_id` unique. |
 | `showtimes` | movie, theatre, `starts_at`, format (IMAX, Dolby…), `purchase_url`, sold out | The AMC deep link lives here. |
 | `groups` | showtime, host, `visibility` public/private, `join_mode` open/approval, capacity 2–8, note, `invite_code`, `cancelled_at` | Private = the host's friends see it and can join. `invite_code` is not selectable; members get it from `group_invite_code()`. |
@@ -66,7 +75,7 @@ Expo app ──(supabase-js, RLS)──▶ Supabase Postgres
 * `rpc`: `create_group`, `join_group`, `respond_to_request`, `leave_group`,
   `preview_invite`, `block_user`, `send_friend_request`, `respond_to_friend_request`,
   `remove_friend`, `invite_to_group`, `set_group_visibility`,
-  `group_invite_code`, `create_group_at`, `set_my_name`, `my_friend_code`,
+  `group_invite_code`, `create_group_at`, `set_my_profile`, `find_user`, `username_available`, `nearest_theaters`, `note_theater_pick`, `my_friend_code`,
   `reset_friend_code`, `preview_friend_link` (also signed out), `add_friend_by_link`.
 
 ## Friend links
@@ -114,9 +123,11 @@ plusone/
 │  ├─ migrations/0005_email_accounts.sql  account = signed in + name; friend links
 │  ├─ migrations/0006_provider_showtimes.sql  synced showtimes: sync log, pruning
 │  ├─ migrations/0007_movie_list_from_showtimes.sql  film list ranked by synced showtimes
+│  ├─ migrations/0008_all_theaters_usernames.sql  all US AMCs, ZIPs, picks, usernames, one-step sign-up
 │  ├─ seed.sql                   AMC NYC theatres (8, Manhattan)
+│  ├─ theaters.sql, zips.sql     every US AMC + ZIP centroids (scripts/theaters-sql.mjs)
 │  ├─ movies.sql                 films now playing (scripts/movies-sql.mjs)
-│  ├─ tests/                     RLS + function tests (run.sh, 100 checks)
+│  ├─ tests/                     RLS + function tests (run.sh, 124 checks)
 │  └─ functions/
 │     └─ sync-showtimes/         SerpApi → parse.ts → TMDB match (tmdb.ts) → upsert; parse.test.ts
 └─ docs/ARCHITECTURE.md
@@ -124,7 +135,7 @@ plusone/
 
 ## Decisions worth revisiting
 
-* **Email-code accounts, no ID check (for now).** Each sign-in emails a 6-digit code
+* **Email-code accounts, no ID check (for now).** Each sign-in emails a 6-digit code (and link)
   (`signInWithOtp` / `verifyOtp`); no passwords to store or reset. Needs an SMTP provider
   in Supabase (free tiers suffice). Phone sign-in (SMS codes, contact matching) was
   dropped in 0005 to avoid paying for texts; it's in git history (0002/0003) if wanted
@@ -132,7 +143,7 @@ plusone/
   an ID + selfie check through Persona (see git history).
 * **Showtime data.** AMC's own API needs vendor approval, and Fandango is partner-only, so
   times come from Google's showtimes box via SerpApi (free plan: 250 searches/month,
-  for 8 theaters every other day). It's scraped data: Google can change the layout, and
+  spent on the 8 Manhattan theaters every other day, then on theaters people pick). It's scraped data: Google can change the layout, and
   a theater can come back empty (logged in `showtime_syncs`; hosts can still type times).
   Moving to a licensed feed (Gracenote, AMC) means replacing `serpShowtimes` + `parse.ts`.
   `purchase_url` is the theater's AMC page for now. Opening it

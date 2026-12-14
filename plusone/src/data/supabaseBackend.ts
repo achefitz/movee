@@ -3,9 +3,9 @@ import { createClient } from '@supabase/supabase-js';
 import { AppState, Platform } from 'react-native';
 import type { Backend } from './backend';
 import type {
-  Friend, FriendPlan, FriendState, Group, Me, Member, MemberStatus, Message, Movie, Person, Showtime, ShowtimeDetail, Theater,
+  Friend, FriendPlan, FriendState, Group, Me, Member, MemberStatus, Message, Movie, NearbyTheater, Person, Showtime, ShowtimeDetail, Theater,
 } from '../lib/types';
-import { nyDayRange } from '../lib/time';
+import { dayRange } from '../lib/time';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- rows are mapped into domain types right here.
    Replace with `supabase gen types typescript` output once the project exists. */
@@ -33,9 +33,9 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
   const uid = async () => (await sb.auth.getSession()).data.session?.user.id ?? null;
 
   const MOVIE = 'id, title, genre, mpaa_rating, runtime_min, poster_url, backdrop_url, is_rerelease, color_a, color_b';
-  const THEATER = 'id, name, neighborhood, ticket_url';
+  const THEATER = 'id, name, neighborhood, city, state, tz, ticket_url';
   const SHOWTIME = `id, movie_id, theater_id, starts_at, format, purchase_url, is_sold_out, movie:movies(${MOVIE}), theater:theaters(${THEATER})`;
-  const PROFILE = 'id, first_name, last_initial, avatar_color';
+  const PROFILE = 'id, first_name, last_initial, avatar_color, username';
   // invite_code isn't selectable: members get it from group_invite_code() (see getGroup).
   const GROUP = `id, host_id, visibility, join_mode, capacity, note,
     showtime:showtimes!inner(${SHOWTIME}),
@@ -46,13 +46,16 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     id: r.id, title: r.title, genre: r.genre, rating: r.mpaa_rating, runtimeMin: r.runtime_min,
     posterUrl: r.poster_url, backdropUrl: r.backdrop_url, rerelease: r.is_rerelease, colorA: r.color_a, colorB: r.color_b,
   });
-  const theater = (r: any): Theater => ({ id: r.id, name: r.name, neighborhood: r.neighborhood, ticketUrl: r.ticket_url });
+  const theater = (r: any): Theater => ({
+    id: r.id, name: r.name, neighborhood: r.neighborhood, city: r.city, state: r.state, tz: r.tz, ticketUrl: r.ticket_url,
+  });
   const showtime = (r: any): ShowtimeDetail => ({
     id: r.id, movieId: r.movie_id, theaterId: r.theater_id, startsAt: r.starts_at, format: r.format,
     purchaseUrl: r.purchase_url, soldOut: r.is_sold_out, movie: movie(r.movie), theater: theater(r.theater),
   });
   const person = (p: any): Person => ({
     id: p.id, firstName: p.first_name, lastInitial: p.last_initial, avatarColor: p.avatar_color, moviesSeen: 0,
+    username: p.username ?? null,
   });
   const group = (r: any, me: string | null): Group => {
     const members: Member[] = (r.members as any[])
@@ -79,16 +82,27 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     async listTheaters() {
       return must(await sb.from('theaters').select(THEATER).order('name')).map(theater);
     },
+    async nearbyTheaters(zip, limit = 10): Promise<NearbyTheater[]> {
+      const rows = must(await sb.rpc('nearest_theaters', { p_zip: zip.trim(), p_limit: limit })) as any[];
+      if (!rows.length) throw new Error('unknown_zip');
+      const byId = new Map(must(await sb.from('theaters').select(THEATER).in('id', rows.map((r) => r.theater_id)))
+        .map((r: any) => [r.id, theater(r)]));
+      return rows.filter((r) => byId.has(r.theater_id)).map((r) => ({ theater: byId.get(r.theater_id)!, miles: r.miles }));
+    },
+    async noteTheaterPick(theaterId) {
+      return !!must(await sb.rpc('note_theater_pick', { p_theater_id: theaterId }));
+    },
     async getShowtime(id) {
       return showtime(must(await sb.from('showtimes').select(SHOWTIME).eq('id', id).single()));
     },
-    async listShowtimes({ movieId, theaterId }) {
+    async listShowtimes({ movieId, theaterId, theaterIds }) {
       // Times from the sync-showtimes function (source 'provider'), not ones hosts typed.
       const soon = new Date(Date.now() + 5 * 60_000).toISOString();
       let q = sb.from('showtimes').select('id, movie_id, theater_id, starts_at, format, purchase_url, is_sold_out')
         .eq('source', 'provider').gt('starts_at', soon);
       if (movieId) q = q.eq('movie_id', movieId);
       if (theaterId) q = q.eq('theater_id', theaterId);
+      if (theaterIds) q = q.in('theater_id', theaterIds);
       return must(await q.order('starts_at').range(0, 1999))
         .map((r: any): Showtime => ({
           id: r.id, movieId: r.movie_id, theaterId: r.theater_id, startsAt: r.starts_at, format: r.format,
@@ -104,7 +118,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       if (showtimeId) q = q.eq('showtime_id', showtimeId);
       if (movieId) q = q.eq('showtime.movie_id', movieId);
       if (dayKey) {
-        const [from, to] = nyDayRange(dayKey);
+        const [from, to] = dayRange(dayKey);
         q = q.gte('showtime.starts_at', from).lt('showtime.starts_at', to);
       }
       const groups = must(await q.limit(50)).map((r) => group(r, me));
@@ -213,6 +227,10 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     async addFriend(userId) {
       return must(await sb.rpc('send_friend_request', { p_user_id: userId })) as FriendState;
     },
+    async findUser(username) {
+      const rows = must(await sb.rpc('find_user', { p_username: username })) as any[];
+      return rows[0] ? { person: person(rows[0]), state: rows[0].friend_state } : null;
+    },
     async respondToFriend(userId, accept) {
       must(await sb.rpc('respond_to_friend_request', { p_user_id: userId, p_accept: accept }));
     },
@@ -260,17 +278,34 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
         topMovieIds: p.top_movie_ids,
       };
     },
-    async sendEmailCode(email) {
-      // The "Magic Link" email template must show {{ .Token }} (see README) so people get a code to type.
-      const { error } = await sb.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { shouldCreateUser: true } });
+    async sendEmailCode(email, create = true, profile?: { first: string; last: string; username: string }) {
+      // New accounts carry their name and username; the database applies them when the email is
+      // confirmed (0008, apply_signup_profile), by code or by the link in the email.
+      const { error } = await sb.auth.signInWithOtp({
+        email: email.trim().toLowerCase(),
+        options: {
+          shouldCreateUser: create,
+          emailRedirectTo: Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : undefined,
+          data: profile ? { first_name: profile.first, last_name: profile.last, username: profile.username } : undefined,
+        },
+      });
       if (error) throw new Error(error.message);
     },
     async confirmEmailCode(email, code) {
       const { error } = await sb.auth.verifyOtp({ email: email.trim().toLowerCase(), token: code, type: 'email' });
       if (error) throw new Error(error.message);
     },
-    async setName(first, last) {
-      must(await sb.rpc('set_my_name', { p_first: first, p_last: last }));
+    async usernameAvailable(username) {
+      return !!must(await sb.rpc('username_available', { p_username: username }));
+    },
+    async setProfile(first, last, username) {
+      must(await sb.rpc('set_my_profile', { p_first: first, p_last: last, p_username: username }));
+    },
+    onAuthChange(cb) {
+      const { data } = sb.auth.onAuthStateChange((event) => {
+        if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') setTimeout(cb, 0);
+      });
+      return () => data.subscription.unsubscribe();
     },
     async signOut() {
       const { error } = await sb.auth.signOut();

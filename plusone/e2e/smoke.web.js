@@ -20,36 +20,45 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await p.goto(`${process.env.BASE_URL || 'http://localhost:8099'}/`);
   await p.getByText('Who’s going tonight?').filter({ visible: true }).first().waitFor();
   await shot('1-home');
-  // Pick a theater: only films playing there are listed. Then back to all of them.
-  await p.getByRole('button', { name: 'Lincoln Square 13', exact: true }).click();
+  // Enter a ZIP: the 10 nearest AMCs, as a list. Pick one: only films playing there are listed.
+  await p.getByLabel('ZIP code').fill('10023');
+  await p.getByRole('button', { name: 'Find AMCs' }).click();
+  await p.getByText('AMC theaters near 10023').filter({ visible: true }).first().waitFor();
+  await shot('1a-nearby');
+  await p.getByRole('button', { name: /^AMC Lincoln Square 13,/ }).click();
   await p.getByText('Playing here').filter({ visible: true }).first().waitFor();
   await shot('1b-theater');
-  await p.getByRole('button', { name: 'All AMCs', exact: true }).click();
-  await p.getByText('Now playing').filter({ visible: true }).first().waitFor();
+  // The list folds to the chosen theater; tap it to choose again, then all of them.
+  await p.getByRole('button', { name: /^AMC Lincoln Square 13,/ }).click();
+  await p.getByRole('button', { name: /^All \d+ nearby theaters/ }).click();
+  await p.getByText('Now playing nearby').filter({ visible: true }).first().waitFor();
   // Open the film of the first group forming tonight (titles change weekly with TMDB data).
   const card = await p.getByRole('button', { name: / going$/ }).first().getAttribute('aria-label');
   const title = card.split(',')[0];
   await p.getByRole('button', { name: title, exact: true }).first().click();
   await p.getByText('Going today').filter({ visible: true }).first().waitFor();
   await shot('2-movie');
+  // Premium formats get their own section, before Standard.
+  await p.getByText('Standard', { exact: true }).filter({ visible: true }).first().waitFor();
   // A group going today, listed by time and theater.
   await p.getByRole('button', { name: /’s group/ }).filter({ visible: true }).first().click();
   await p.getByText('Who’s going ·', { exact: false }).filter({ visible: true }).first().waitFor();
   await shot('4-group-before');
   await p.getByRole('button', { name: 'Join group' }).click();
-  // Sign up with email, no password: email, emailed code (submits itself), name.
-  await p.getByText('What’s your email?').filter({ visible: true }).first().waitFor();
-  await shot('5-signup-email');
-  await p.getByLabel('Email').fill('alex@example.com');
-  await p.getByRole('button', { name: 'Send code' }).click();
-  await p.getByText('Check your email').filter({ visible: true }).first().waitFor();
-  await shot('6-signup-code');
-  await p.getByLabel('Sign-in code').fill('123456');
-  await p.getByText('What’s your name?').filter({ visible: true }).first().waitFor();
+  // Sign up in one step (name, username, email), then the emailed code (submits itself): straight in.
+  await p.getByText('Create your account').filter({ visible: true }).first().waitFor();
   await p.getByLabel('First name').fill('Alex');
   await p.getByLabel('Last name').fill('Chen');
-  await shot('7-signup-name');
-  await p.getByRole('button', { name: 'Done' }).click();
+  await p.getByLabel('Username').fill('mayar'); // taken in the demo
+  await p.getByText('Taken. Try another.').filter({ visible: true }).first().waitFor();
+  await p.getByLabel('Username').fill('Alex.Chen');
+  await p.getByText('@alex.chen is yours').filter({ visible: true }).first().waitFor();
+  await p.getByLabel('Email').fill('alex@example.com');
+  await shot('5-signup');
+  await p.getByRole('button', { name: 'Create account' }).click();
+  await p.getByText('Confirm your email').filter({ visible: true }).first().waitFor();
+  await shot('6-signup-code');
+  await p.getByLabel('Sign-in code').fill('123456');
   await p.getByText('Buy your ticket on AMC', { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 8000 });
   await shot('9-group-joined');
   await p.getByLabel('Your seat').fill('g10');
@@ -94,6 +103,7 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await shot('15b-home-after');
   await p.getByRole('tab', { name: /Profile/ }).or(p.getByRole('link', { name: /Profile/ })).or(p.getByRole('button', { name: /Profile/ })).first().click();
   await p.getByText('Your profile').filter({ visible: true }).first().waitFor();
+  await p.getByText('@alex.chen', { exact: false }).filter({ visible: true }).first().waitFor();
   await shot('16-profile');
   await p.getByRole('tab', { name: /My Groups/ }).or(p.getByRole('link', { name: /My Groups/ })).or(p.getByRole('button', { name: /My Groups/ })).first().click();
   await p.getByText('My groups').filter({ visible: true }).first().waitFor();
@@ -110,7 +120,12 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await shot('19-friends-joined');
   await p.getByRole('button', { name: '+ Add friends' }).click();
   await p.getByLabel('Your friend link').filter({ visible: true }).first().waitFor();
+  // Add someone by username.
+  await p.getByLabel('Friend’s username').fill('@OmarF');
+  await p.getByText('Omar F.').filter({ visible: true }).first().waitFor();
   await shot('20-add-friends');
+  await p.getByRole('button', { name: 'Add', exact: true }).click();
+  await p.getByText('Request sent to Omar').filter({ visible: true }).first().waitFor();
   await p.getByRole('button', { name: 'Open Lena’s link' }).click();
   await p.getByText('wants to see movies with you', { exact: false }).filter({ visible: true }).first().waitFor();
   await shot('21-friend-link');
