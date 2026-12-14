@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { PosterTile } from '../../components/art';
 import { Avatar } from '../../components/people';
 import { Screen } from '../../components/Screen';
@@ -58,7 +58,10 @@ export default function ProfileScreen() {
       <Sub>Groups meet only inside the theater. Last names and emails stay hidden. You can block, report or leave a group at any time from the group page.</Sub>
       {signedIn && <Button label="Sign out" variant="ghost" style={{ marginTop: 18 }} onPress={signOut} />}
       {/* TMDB's API terms ask for this credit somewhere in the app. */}
-      <Note style={{ marginTop: 28 }}>About PlusOne · Film data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</Note>
+      <Pressable accessibilityRole="link" onPress={() => router.push('/privacy')} hitSlop={8} style={{ marginTop: 24 }}>
+        <Text style={{ color: color.mute, fontFamily: font.semibold, fontSize: 13, textDecorationLine: 'underline' }}>Privacy policy</Text>
+      </Pressable>
+      <Note style={{ marginTop: 10 }}>About PlusOne · Film data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</Note>
     </Screen>
   );
 }
