@@ -214,13 +214,19 @@ Before inviting strangers: set real hosting secrets and review the IMDb licence 
 3. **Authentication → URL Configuration**: Site URL `https://movee-web.onrender.com`; Redirect URLs:
    `https://movee-web.onrender.com/login`, `http://localhost:8081/login`, and for phones `movee://**`
    and `exp://**`.
-4. **Authentication → Emails → Magic Link** template: include the code, e.g.
+4. **Authentication → Emails → Magic Link** template (on the free plan the templates are locked until
+   custom SMTP is set up under **Authentication → Emails → SMTP Settings**, e.g. Brevo:
+   `smtp-relay.brevo.com`, port 587, Brevo's SMTP login + SMTP key): include the code, e.g.
    `<p>Your Movee code is <b>{{ .Token }}</b></p><p>Or <a href="{{ .ConfirmationURL }}">tap here to sign in</a>.</p>`
    (do the same in **Confirm signup**). Optional: custom SMTP (Brevo, Resend, …) for more than Supabase's
    built-in few emails per hour.
-5. **Project Settings → API**: copy the Project URL and the **anon / publishable** key (never
-   `service_role`). Render → `movee-api` → Environment: `SUPABASE_URL`, `SUPABASE_ANON_KEY`. Save. The app
+5. **Project Settings → API Keys**: copy the **publishable** key (`sb_publishable_…`; the legacy **anon**
+   key works too; never `secret` / `service_role`). The Project URL is `https://<project id>.supabase.co`
+   (the id is in the dashboard's address bar; a pasted `/rest/v1` on the end is ignored). Render → `movee-api` → Environment: `SUPABASE_URL`, `SUPABASE_ANON_KEY`. Save. The app
    picks them up from the API, so no `movee-web` rebuild is needed. For local dev put them in `~/movee/.env`.
+
+Status (Dec 2026): Movee's own Supabase project is connected and Google sign-in works on the live site.
+The email templates still need custom SMTP, so code emails currently contain only the sign-in link.
 
 Until then, the Google button says sign-in isn't set up yet, "Use email instead" stays hidden, and
 username + password login works as before.
