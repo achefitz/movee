@@ -85,6 +85,22 @@ export type Message = {
   createdAt: string;
 };
 
+/** A conversation on the Chats tab: a group you're in, or one-on-one with a friend. */
+export type ChatThread = {
+  kind: 'group' | 'dm';
+  /** The group id, or the other person's id. */
+  id: string;
+  /** Set for one-on-one chats. */
+  person?: Person;
+  /** Set for group chats. */
+  group?: Group;
+  last: { body: string; authorName: string; mine: boolean; createdAt: string } | null;
+  /** The newest message is someone else's and arrived after you last opened the chat. */
+  unread: boolean;
+  /** When the newest message was sent (or the group was joined, if nobody's written yet); newest first. */
+  activityAt: string;
+};
+
 export type Me = Person & {
   /** The email you sign in with; null when signed out. Never shown to anyone else. */
   email: string | null;

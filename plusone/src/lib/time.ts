@@ -116,3 +116,14 @@ export function parseShowTime(raw: string): [number, number] | null {
   }
   return [h, min];
 }
+
+/** When a chat message was sent, short, in the device's own time zone: "7:42pm", "Yesterday", "Tue", "Dec 3". */
+export function chatTime(iso: string, now = new Date()) {
+  const d = new Date(iso);
+  const startOfDay = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((startOfDay(now) - startOfDay(d)) / 86_400_000);
+  if (days <= 0) return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(' ', '').toLowerCase();
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return d.toLocaleDateString('en-US', { weekday: 'short' });
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}

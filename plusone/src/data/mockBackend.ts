@@ -2,7 +2,7 @@
 // It follows the same rules as the SQL functions (an account to join, capacity, one group per showtime).
 import type { Backend } from './backend';
 import type {
-  FriendState, Group, Me, MemberStatus, Message, Movie, NearbyTheater, NewGroupInput, Person, Showtime, ShowtimeDetail, Theater,
+  ChatThread, FriendState, Group, Me, MemberStatus, Message, Movie, NearbyTheater, NewGroupInput, Person, Showtime, ShowtimeDetail, Theater,
 } from '../lib/types';
 import { hasAccount, normalizeUsername, USERNAME_RE } from '../lib/types';
 import { dayKey, upcomingDays, wallTime } from '../lib/time';
@@ -152,7 +152,28 @@ say('g7', 'maya', 'Who’s in? 🍿');
 
 const blocked = new Set<string>();
 const listeners = new Map<string, Set<() => void>>();
-const notify = (groupId: string) => listeners.get(groupId)?.forEach((f) => f());
+const notify = (groupId: string) => {
+  listeners.get(groupId)?.forEach((f) => f());
+  listeners.get('*')?.forEach((f) => f());
+};
+const listen = (key: string, onChange: () => void) => {
+  const set = listeners.get(key) ?? new Set();
+  set.add(onChange);
+  listeners.set(key, set);
+  return () => { set.delete(onChange); };
+};
+
+// One-on-one chats: `groupId` holds the other person's id.
+const dms: Message[] = [];
+const dm = (partner: string, from: string, body: string, minutesAgo = 0) => dms.push({
+  id: `d${++msgSeq}`, groupId: partner, userId: from, kind: 'text', body,
+  createdAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(), authorName: display(people[from] ?? me),
+});
+dm('dev', ME, 'Saw your group for Saturday, might come', 26 * 60);
+dm('dev', 'dev', 'Do it, there’s room', 25 * 60);
+dm('maya', 'maya', 'Free this weekend? Thinking a late show 🎬', 40);
+/** `${kind}:${id}` → when you last opened that chat. Dev's is read, Maya's isn't. */
+const reads = new Map<string, string>([['dm:dev', new Date().toISOString()]]);
 
 const showtimeDetail = (id: string): ShowtimeDetail => {
   const s = showtimes.find((x) => x.id === id) ?? fail('showtime_unavailable');
@@ -427,10 +448,51 @@ export const mockBackend: Backend = {
     }
   },
   subscribeMessages(groupId, onChange) {
-    const set = listeners.get(groupId) ?? new Set();
-    set.add(onChange);
-    listeners.set(groupId, set);
-    return () => set.delete(onChange);
+    return listen(groupId, onChange);
+  },
+  async listChats() {
+    await wait(60);
+    const threads: ChatThread[] = [];
+    const lastOf = (list: Message[]) => list.filter((m) => m.kind === 'text' && !(m.userId && blocked.has(m.userId))).at(-1) ?? null;
+    const thread = (kind: ChatThread['kind'], id: string, last: Message | null, fallbackAt: string, extra: Partial<ChatThread>): ChatThread => {
+      const read = reads.get(`${kind}:${id}`);
+      return {
+        kind, id, ...extra,
+        last: last && { body: last.body, authorName: last.authorName, mine: last.userId === ME, createdAt: last.createdAt },
+        unread: !!last && last.userId !== ME && (!read || last.createdAt > read),
+        activityAt: last?.createdAt ?? fallbackAt,
+      };
+    };
+    for (const g of groups) {
+      if (!visible(g) || myStatus(g) !== 'approved') continue;
+      threads.push(thread('group', g.id, lastOf(messages.filter((m) => m.groupId === g.id)), new Date(0).toISOString(), { group: toGroup(g) }));
+    }
+    for (const partner of new Set(dms.map((m) => m.groupId))) {
+      if (blocked.has(partner)) continue;
+      threads.push(thread('dm', partner, lastOf(dms.filter((m) => m.groupId === partner)), new Date(0).toISOString(), { person: people[partner] }));
+    }
+    return threads.sort((a, b) => b.activityAt.localeCompare(a.activityAt));
+  },
+  async listDirectMessages(userId) {
+    await wait(60);
+    if (blocked.has(userId)) return [];
+    return dms.filter((m) => m.groupId === userId);
+  },
+  async sendDirectMessage(userId, body) {
+    await wait(60);
+    requireAccount();
+    if (!isFriend(userId) || blocked.has(userId)) fail('not_friends');
+    const first = !dms.some((m) => m.groupId === userId && m.userId === ME);
+    dm(userId, ME, body.trim());
+    notify(`dm:${userId}`);
+    // A little life in the demo: a friend answers the first message you send them.
+    if (first) setTimeout(() => { dm(userId, userId, 'Ha, yes! Send me a time 🍿'); notify(`dm:${userId}`); }, 1500);
+  },
+  subscribeChats(onChange) {
+    return listen('*', onChange);
+  },
+  async markChatRead(kind, id) {
+    reads.set(`${kind}:${id}`, new Date().toISOString());
   },
 
   async blockUser(userId) { await wait(); blocked.add(userId); friendships.delete(userId); },

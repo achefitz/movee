@@ -94,10 +94,12 @@ plusone/
 ├─ src/
 │  ├─ app/                       Expo Router: every file is a screen
 │  │  ├─ _layout.tsx             fonts, providers, root stack
-│  │  ├─ (tabs)/_layout.tsx      Movies · My Groups · Friends · Profile
+│  │  ├─ (tabs)/_layout.tsx      Movies · My Groups · Chats · Friends · Profile (badges)
 │  │  ├─ (tabs)/index.tsx        Movies (home)
 │  │  ├─ (tabs)/groups.tsx
+│  │  ├─ (tabs)/chats.tsx        group chats + direct messages
 │  │  ├─ (tabs)/friends.tsx
+│  │  ├─ chat/dm/[id].tsx, chat/group/[id].tsx  one conversation (components/ChatView.tsx)
 │  │  ├─ (tabs)/profile.tsx
 │  │  ├─ movie/[id].tsx          Movie detail: days, groups going that day
 │  │  ├─ showtime/[id].tsx       Groups for one showtime
@@ -124,10 +126,11 @@ plusone/
 │  ├─ migrations/0006_provider_showtimes.sql  synced showtimes: sync log, pruning
 │  ├─ migrations/0007_movie_list_from_showtimes.sql  film list ranked by synced showtimes
 │  ├─ migrations/0008_all_theaters_usernames.sql  all US AMCs, ZIPs, picks, usernames, one-step sign-up
+│  ├─ migrations/0009_chats.sql  direct messages (friends only), chat read markers
 │  ├─ seed.sql                   AMC NYC theatres (8, Manhattan)
 │  ├─ theaters.sql, zips.sql     every US AMC + ZIP centroids (scripts/theaters-sql.mjs)
 │  ├─ movies.sql                 films now playing (scripts/movies-sql.mjs)
-│  ├─ tests/                     RLS + function tests (run.sh, 124 checks)
+│  ├─ tests/                     RLS + function tests (run.sh, 135 checks)
 │  └─ functions/
 │     └─ sync-showtimes/         SerpApi → parse.ts → TMDB match (tmdb.ts) → upsert; parse.test.ts
 └─ docs/ARCHITECTURE.md

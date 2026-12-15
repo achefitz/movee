@@ -229,3 +229,24 @@ select t('signup: confirmed → profile filled (expect ok Sam|R|sam.r)',
   $$select first_name || '|' || last_initial || '|' || username from profiles where id = '13131313-0000-0000-0000-000000000000'$$);
 select t('signup: taken username leaves profile blank (expect ok |)',
   $$select coalesce(first_name,'') || '|' || coalesce(username,'') from profiles where id = '14141414-0000-0000-0000-000000000000'$$);
+
+-- ───────── Chats: direct messages and read markers (0009) ─────────
+set role authenticated;
+set request.jwt.claim.sub = 'dddddddd-0000-0000-0000-000000000000';
+select t('D messages friend G (expect 1)', $$insert into direct_messages (sender_id, recipient_id, body) values (auth.uid(), '99999999-0000-0000-0000-000000000000', 'popcorn?') returning 1$$);
+select t('D messages non-friend E (expect RLS violation)', $$insert into direct_messages (sender_id, recipient_id, body) values (auth.uid(), 'eeeeeeee-0000-0000-0000-000000000000', 'hi') returning 1$$);
+select t('D sends as G (expect RLS violation)', $$insert into direct_messages (sender_id, recipient_id, body) values ('99999999-0000-0000-0000-000000000000', auth.uid(), 'x') returning 1$$);
+select t('D sends blank (expect check violation)', $$insert into direct_messages (sender_id, recipient_id, body) values (auth.uid(), '99999999-0000-0000-0000-000000000000', '   ') returning 1$$);
+select t('D edits own message (expect denied)', $$update direct_messages set body = 'x' returning 1$$);
+select mark_chat_read('dm', '99999999-0000-0000-0000-000000000000');
+select mark_chat_read('dm', '99999999-0000-0000-0000-000000000000');
+select t('D marked DM read twice: one row (expect 1)', $$select count(*)::text from chat_reads$$);
+select mark_chat_read('x', gen_random_uuid());
+select t('D marks a bogus kind: still one row (expect 1)', $$select count(*)::text from chat_reads$$);
+set request.jwt.claim.sub = '99999999-0000-0000-0000-000000000000';
+select t('G reads DM from D (expect popcorn?)', $$select body from direct_messages where sender_id = 'dddddddd-0000-0000-0000-000000000000'$$);
+select t('G sees no read markers of D (expect 0)', $$select count(*)::text from chat_reads$$);
+set request.jwt.claim.sub = 'eeeeeeee-0000-0000-0000-000000000000';
+select t('E sees nobody else''s DMs (expect 0)', $$select count(*)::text from direct_messages$$);
+select t('E messages F whom E blocked (expect RLS violation)', $$insert into direct_messages (sender_id, recipient_id, body) values (auth.uid(), 'ffffffff-0000-0000-0000-000000000000', 'hi') returning 1$$);
+reset role;

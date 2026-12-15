@@ -18,6 +18,7 @@ const TAB_PATHS = {
       <Path d="M3 19c0-3 3-5 6-5s6 2 6 5M15 14c3 0 6 1.5 6 4.5" />
     </>
   ),
+  chats: <Path d="M4 5h16v11H10l-4 3.5V16H4z" />,
   friends: <Path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />,
   profile: (
     <>

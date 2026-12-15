@@ -100,9 +100,20 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await shot('13b-time-sheet');
   await p.getByRole('button', { name: /^Start a group at / }).filter({ visible: true }).first().click();
   await p.getByText('Group size').filter({ visible: true }).first().waitFor();
-  // Theater and time come filled in from the showtime that was tapped.
-  if (!(await p.getByLabel('Showtime').inputValue())) throw new Error('the tapped showtime was not filled in');
-  await p.getByRole('button', { name: 'Up to 4' }).click();
+  // Theater and time come filled in from the showtime that was tapped: a summary, not the form.
+  await p.getByRole('button', { name: 'Change showtime' }).waitFor();
+  if (await p.getByLabel('Showtime', { exact: true }).count()) throw new Error('the showtime form should be collapsed');
+  // Group size slider: drag to the end, then tap a number.
+  const slider = p.getByRole('slider', { name: 'Group size' }).or(p.getByLabel('Group size', { exact: true })).first();
+  const box = await slider.boundingBox();
+  await p.mouse.move(box.x + box.width * 0.45, box.y + box.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(box.x + box.width * 0.8, box.y + box.height / 2, { steps: 5 });
+  await p.mouse.move(box.x + box.width + 30, box.y + box.height / 2, { steps: 5 });
+  await p.mouse.up();
+  await p.getByText('Group size · up to 8 people').filter({ visible: true }).first().waitFor();
+  await p.getByRole('button', { name: '4 people', exact: true }).click();
+  await p.getByText('Group size · up to 4 people').filter({ visible: true }).first().waitFor();
   await shot('14-create');
   await p.getByLabel('Note for the group').fill('Meet at concessions 15 min early');
   await p.getByRole('button', { name: 'Public · anyone' }).click();
@@ -121,6 +132,8 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await shot('16-profile');
   await p.getByRole('tab', { name: /My Groups/ }).or(p.getByRole('link', { name: /My Groups/ })).or(p.getByRole('button', { name: /My Groups/ })).first().click();
   await p.getByText('My groups').filter({ visible: true }).first().waitFor();
+  // Maya's invite shows on the Groups tab now, not Friends.
+  await p.getByText('Invites · 1').filter({ visible: true }).first().waitFor();
   await shot('17-mygroups');
   const tab = (n) => p.getByRole('tab', { name: n }).or(p.getByRole('link', { name: n })).or(p.getByRole('button', { name: n })).first();
   // Friends: accept a request, join a friend's plan in one tap, add someone with their link.
@@ -129,7 +142,8 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await shot('18-friends');
   await p.getByRole('button', { name: 'Accept' }).filter({ visible: true }).first().click();
   await p.getByText('are friends', { exact: false }).filter({ visible: true }).first().waitFor();
-  await p.getByRole('button', { name: 'Join', exact: true }).filter({ visible: true }).first().click();
+  // (The Groups tab, mounted behind this one, has a Join on the same invite: click the one under "Your friends".)
+  await p.getByText(/^Your friends/).locator('..').getByRole('button', { name: 'Join', exact: true }).first().click();
   await p.getByText('You’re in with', { exact: false }).filter({ visible: true }).first().waitFor();
   await shot('19-friends-joined');
   await p.getByRole('button', { name: '+ Add friends' }).click();
@@ -147,6 +161,28 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await p.getByText('You and Lena are friends').filter({ visible: true }).first().waitFor();
   await p.getByText('Lena T.').filter({ visible: true }).first().waitFor();
   await shot('21b-friend-added');
+  // Chats: group chats and friends in one tab. Maya's message is unread.
+  await tab(/Chats/).click();
+  await p.getByRole('button', { name: /^Maya R\., unread: / }).filter({ visible: true }).first().waitFor();
+  await p.getByRole('button', { name: / group chat: / }).filter({ visible: true }).first().waitFor();
+  await shot('21c-chats');
+  await p.getByRole('button', { name: /^Maya R\., unread: / }).click();
+  await p.getByLabel('Message Maya').fill('Saturday 9pm?');
+  await p.getByRole('button', { name: 'Send' }).filter({ visible: true }).first().click();
+  await p.getByText('Send me a time', { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 5000 });
+  await shot('21d-dm');
+  await p.getByRole('button', { name: 'Back' }).filter({ visible: true }).first().click();
+  await p.getByRole('button', { name: /^Maya R\.: / }).filter({ visible: true }).first().waitFor();
+  // New message to a friend added a moment ago.
+  await p.getByRole('button', { name: 'New message' }).click();
+  await p.getByRole('button', { name: 'Message Lena T.' }).click();
+  await p.getByText('Say hi to Lena.').filter({ visible: true }).first().waitFor();
+  await p.getByRole('button', { name: 'Back' }).filter({ visible: true }).first().click();
+  // A group chat opens on its own screen.
+  await p.getByRole('button', { name: / group chat: / }).filter({ visible: true }).first().click();
+  await p.getByLabel('Message the group').filter({ visible: true }).first().waitFor();
+  await shot('21e-group-chat');
+  await p.getByRole('button', { name: 'Back' }).filter({ visible: true }).first().click();
   // Invite a friend into my group, then make it private.
   await tab(/My Groups/).click();
   await p.getByRole('button', { name: / 1 of 4 going$/ }).filter({ visible: true }).first().click();

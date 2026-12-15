@@ -8,10 +8,10 @@ import { Sheet, SheetItem } from '../../components/Sheet';
 import { useToast } from '../../components/Toast';
 import { Button, H1, H2, Loading, Note, Sub } from '../../components/ui';
 import { friendlyError } from '../../data';
-import { useFriendPlans, useFriends, useJoinGroup, useRemoveFriend, useRespondToFriend } from '../../data/hooks';
+import { useFriendPlans, useFriends, useRemoveFriend, useRespondToFriend } from '../../data/hooks';
+import { PlanLine } from '../../components/PlanLine';
 import { color, font } from '../../lib/theme';
-import { whenLabel } from '../../lib/time';
-import { approvedMembers, displayName, type FriendPlan, type Person } from '../../lib/types';
+import { displayName, type Person } from '../../lib/types';
 import { useSignedInAction } from '../../lib/authGate';
 
 /**
@@ -118,6 +118,11 @@ export default function FriendsScreen() {
       <Note>Friends see your private groups. Last names and emails stay hidden.</Note>
 
       <Sheet visible={!!target} onClose={() => setTarget(null)} title={target ? displayName(target) : ''}>
+        <SheetItem label="Message" hint="Opens your chat in Chats" onPress={() => {
+          const p = target;
+          setTarget(null);
+          if (p) router.push(`/chat/dm/${p.id}`);
+        }} />
         <SheetItem label="Remove friend" danger hint="They won’t see your private groups anymore. They aren’t told."
           onPress={() => {
             const p = target;
@@ -126,45 +131,6 @@ export default function FriendsScreen() {
           }} />
       </Sheet>
     </Screen>
-  );
-}
-
-/** One plan under a friend's name: film, time, theater, and a one-tap Join. */
-function PlanLine({ plan }: { plan: FriendPlan }) {
-  const { group: g, invitedYou } = plan;
-  const join = useJoinGroup();
-  const signedIn = useSignedInAction();
-  const toast = useToast();
-  const going = approvedMembers(g).length;
-  const full = going >= g.capacity;
-  const askFirst = g.joinMode === 'approval' && !invitedYou;
-
-  const onJoin = () => signedIn(() => join.mutate({ id: g.id }, {
-    onSuccess: (st) => toast(st === 'approved' ? `You’re in with ${plan.friend.firstName}. Buy your ticket on AMC next.` : `Asked ${plan.friend.firstName} to join`),
-    onError: (e) => toast(friendlyError(e)),
-  }));
-
-  let right;
-  if (g.myStatus === 'approved') right = <Text style={s.in}>You’re in</Text>;
-  else if (g.myStatus === 'pending') right = <Text style={s.metaR}>Requested</Text>;
-  else if (full) right = <Text style={s.metaR}>Full</Text>;
-  else right = <Button compact label={askFirst ? 'Ask to join' : 'Join'} loading={join.isPending} onPress={onJoin} />;
-
-  const st = g.showtime;
-  return (
-    <Pressable accessibilityRole="button"
-      accessibilityLabel={`${plan.friend.firstName}: ${st.movie.title}, ${whenLabel(st.startsAt, undefined, st.theater.tz)}, ${st.theater.name}`}
-      onPress={() => router.push(`/group/${g.id}`)} style={({ pressed }) => [s.plan, pressed && { opacity: 0.85 }]}>
-      <View style={s.mid}>
-        <Text style={s.planTitle} numberOfLines={1}>🎬 {st.movie.title}</Text>
-        <Text style={s.meta} numberOfLines={1}>{whenLabel(st.startsAt, undefined, st.theater.tz)} · {st.theater.name}</Text>
-        <Text style={s.meta}>
-          {going} of {g.capacity} going · {g.visibility === 'private' ? 'Private' : 'Public'}
-          {invitedYou && g.myStatus !== 'approved' ? <Text style={s.invited}> · Invited you</Text> : null}
-        </Text>
-      </View>
-      {right}
-    </Pressable>
   );
 }
 
@@ -177,15 +143,7 @@ const s = StyleSheet.create({
   btns: { flexDirection: 'row', gap: 6 },
   name: { color: color.ink, fontFamily: font.semibold, fontSize: 16 },
   meta: { color: color.mute, fontFamily: font.regular, fontSize: 13, lineHeight: 18 },
-  metaR: { color: color.mute, fontFamily: font.medium, fontSize: 13 },
-  in: { color: color.ok, fontFamily: font.semibold, fontSize: 13 },
-  invited: { color: color.acc, fontFamily: font.semibold },
   more: { width: 32, height: 40, alignItems: 'center', justifyContent: 'center' },
-  plan: {
-    flexDirection: 'row', alignItems: 'center', gap: 10, marginLeft: 50,
-    backgroundColor: color.card, borderWidth: 1, borderColor: color.line, borderRadius: 12, padding: 10,
-  },
-  planTitle: { color: color.ink, fontFamily: font.semibold, fontSize: 14 },
   empty: { backgroundColor: color.card, borderWidth: 1, borderColor: color.line, borderRadius: 14, padding: 18, alignItems: 'center', gap: 4 },
   emptyTitle: { color: color.ink, fontFamily: font.bold, fontSize: 16 },
 });

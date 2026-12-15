@@ -12,7 +12,7 @@ import { BackButton, Button, ErrorView, H1, H2, Loading, Note, Sub } from '../..
 import { friendlyError } from '../../data';
 import {
   useBlockUser, useFriends, useGroup, useInviteFriends, useJoinGroup, useLeaveGroup, useMe, useMessages, useReportUser,
-  useRespondToRequest, useSendMessage, useSetGroupVisibility, useSetSeat,
+  useMarkChatRead, useRespondToRequest, useSendMessage, useSetGroupVisibility, useSetSeat,
 } from '../../data/hooks';
 import { color, font } from '../../lib/theme';
 import { whenLabel } from '../../lib/time';
@@ -37,6 +37,7 @@ export default function GroupScreen() {
   const g = q.data;
   const inGroup = g?.myStatus === 'approved';
   const chat = useMessages(id, inGroup);
+  useMarkChatRead('group', id, chat.data?.at(-1)?.id, inGroup && !!chat.data);
   const join = useJoinGroup();
   const leave = useLeaveGroup();
   const respond = useRespondToRequest();

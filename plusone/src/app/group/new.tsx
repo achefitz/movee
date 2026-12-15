@@ -3,24 +3,33 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Screen } from '../../components/Screen';
 import { useToast } from '../../components/Toast';
+import { PosterArt } from '../../components/art';
+import { SizeSlider } from '../../components/SizeSlider';
 import { BackButton, Button, ErrorView, Field, H1, Loading, Note, Seg, Sub } from '../../components/ui';
 import { friendlyError } from '../../data';
 import { openAmc } from '../../lib/amc';
-import { useCreateGroup, useMovies, useNearbyTheaters, useShowtimes } from '../../data/hooks';
+import { useCreateGroup, useMovies, useNearbyTheaters, useShowtimes, useTheaters } from '../../data/hooks';
 import { formatSections } from '../../lib/formats';
 import { color, font } from '../../lib/theme';
 import { dayKey, parseShowTime, showTime, upcomingDays, wallTime, whenLabel } from '../../lib/time';
 import type { JoinMode, Visibility } from '../../lib/types';
 
 /**
- * Start a group: the host picks one of the AMC theaters near them, the day and time they're going (tapping one of AMC's
- * times, or typing one that isn't listed), then size, who can find it, who can join, and a note.
+ * Start a group. Coming from a showtime you tapped, the film, theater, day and time are already set (shown as a
+ * summary you can change); otherwise the host picks one of the AMC theaters near them, the day and the time (tapping
+ * one of AMC's times, or typing one that isn't listed). Then size, who can find it, who can join, and a note.
  */
 export default function NewGroupScreen() {
   const params = useLocalSearchParams<{ movieId: string; day?: string; theaterId?: string; time?: string }>();
   const movie = useMovies().data?.find((m) => m.id === params.movieId);
   const nearby = useNearbyTheaters();
-  const theaters = { ...nearby, data: nearby.data?.map((n) => n.theater) };
+  // A showtime you tapped can be at a theater outside your nearest 10 (opened from a shared link).
+  const all = useTheaters();
+  const prefilled = !!(params.theaterId && params.day && params.time);
+  const [editing, setEditing] = useState(!prefilled);
+  const extra = params.theaterId && nearby.data && !nearby.data.some((n) => n.theater.id === params.theaterId)
+    ? all.data?.find((t) => t.id === params.theaterId) : undefined;
+  const theaters = { ...nearby, data: nearby.data && [...nearby.data.map((n) => n.theater), ...(extra ? [extra] : [])] };
   const times = useShowtimes({ movieId: params.movieId, theaterIds: theaters.data?.map((t) => t.id) }, !!theaters.data);
   const create = useCreateGroup();
   const toast = useToast();
@@ -51,6 +60,9 @@ export default function NewGroupScreen() {
   const countAt = (id: string) => onDay.filter((t) => t.theaterId === id).length;
   const listed = theater ? onDay.filter((t) => t.theaterId === theater.id) : [];
   const picked = startsAt?.toISOString();
+  const pickedFormat = listed.find((t) => t.startsAt === picked)?.format;
+  // Came from a time that's no longer valid (it started): show the full form.
+  const summary = !editing && ready;
 
   const submit = () => {
     if (!theater) return toast('Pick a theater');
@@ -69,8 +81,22 @@ export default function NewGroupScreen() {
     <Screen keyboard>
       <BackButton />
       <H1>Start a group</H1>
-      <Sub>{movie.title}</Sub>
+      {!summary && <Sub>{movie.title}</Sub>}
 
+      {summary ? (
+        <View style={s.summary} accessible accessibilityLabel={`${movie.title}, ${whenLabel(startsAt!.toISOString(), undefined, tz)}, ${theater!.name}`}>
+          <PosterArt movie={movie} style={s.summaryPoster} titleSize={9} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={s.summaryTitle} numberOfLines={2}>{movie.title}</Text>
+            <Text style={s.summaryWhen}>{whenLabel(startsAt!.toISOString(), undefined, tz)}</Text>
+            <Text style={s.thSub} numberOfLines={1}>{theater!.name}{pickedFormat && pickedFormat !== 'Standard' ? ` · ${pickedFormat}` : ''}</Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Change showtime" hitSlop={10} onPress={() => setEditing(true)}>
+            <Text style={s.change}>Change</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <>
       <Field label="Theater">
         {theaters.data.map((t) => {
           const on = t.id === theaterId;
@@ -85,14 +111,14 @@ export default function NewGroupScreen() {
             </Pressable>
           );
         })}
-      </Field>
+        </Field>
 
-      <Field label="Day">
+        <Field label="Day">
         <Seg options={days.map((d) => ({ value: d.key, label: d.label === 'Today' || d.label === 'Tomorrow' ? d.label : `${d.label} ${d.date.split(' ')[1]}` }))}
           isOn={(v) => v === day} onToggle={setDay} />
-      </Field>
+        </Field>
 
-      <Field label="Showtime">
+        <Field label="Showtime">
         {formatSections(listed).map((sec) => (
           <View key={sec.format} style={{ marginBottom: 8 }}>
             <Text style={[s.fmtName, sec.premium && { color: color.ink }]}>{sec.format}</Text>
@@ -126,10 +152,14 @@ export default function NewGroupScreen() {
           onPress={() => openAmc(theater)}>
           <Text style={s.link}>Check times on AMC ↗</Text>
         </Pressable>
-      </Field>
+        </Field>
 
-      <Field label="Group size">
-        <Seg options={[2, 4, 6, 8].map((n) => ({ value: n, label: `Up to ${n}` }))} isOn={(v) => v === capacity} onToggle={setCapacity} />
+        </>
+      )}
+
+      <Field label={`Group size · up to ${capacity} people`}>
+        <SizeSlider value={capacity} min={2} max={8} onChange={setCapacity} label="Group size" />
+        <Sub style={{ marginTop: 4 }}>You plus up to {capacity - 1} {capacity === 2 ? 'other' : 'others'}.</Sub>
       </Field>
 
       <Field label="Who can find it">
@@ -186,5 +216,13 @@ const s = StyleSheet.create({
   timeText: { color: color.ink, fontFamily: font.semibold, fontSize: 15 },
   fmtName: { color: color.mute, fontFamily: font.bold, fontSize: 12, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 6 },
   timeTextOn: { color: color.accInk },
+  summary: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12, marginBottom: 4, padding: 12,
+    backgroundColor: color.card, borderWidth: 1, borderColor: color.line, borderRadius: 14,
+  },
+  summaryPoster: { width: 48, height: 72, borderRadius: 8 },
+  summaryTitle: { color: color.ink, fontFamily: font.bold, fontSize: 17 },
+  summaryWhen: { color: color.ink, fontFamily: font.semibold, fontSize: 15 },
+  change: { color: color.acc, fontFamily: font.semibold, fontSize: 15 },
   link: { color: color.ink, fontFamily: font.semibold, fontSize: 14, marginTop: 8, textDecorationLine: 'underline' },
 });

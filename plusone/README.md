@@ -70,18 +70,20 @@ To use Supabase, copy `.env.example` to `.env` and fill in the project URL and a
 | `movie/[id]` | Movie detail: day picker, that day's AMC showtimes by theater (yours first); tap a time for its groups, start one, or buy on AMC; groups going that day |
 | `showtime/[id]` | Groups for one showtime (start button prefills theater and time) |
 | `group/[id]` | Group page: join or request, buy on AMC, seats, realtime chat, invite friends, make private/public (host), approve requests, block, report, leave |
-| `group/new` | Start a group: AMC theater, day, tap a real showtime (or type one), size, private (friends) or public, open or approval, note |
+| `group/new` | Start a group: from a tapped showtime the film, theater and time come as a summary (Change to pick another); otherwise AMC theater, day, a real showtime (or type one). Then size (a 2–8 slider), private (friends) or public, open or approval, note |
 | `signup` | Sign up or sign in with email, no password: email, emailed 6-digit code, name (modal) |
 | `(tabs)/profile` | Profile, your email (only you see it), AMC Stubs tier, top 4 films, safety, sign out |
-| `(tabs)/groups` | My Groups |
-| `(tabs)/friends` | Friends, each with their upcoming groups and a one-tap Join; friend requests |
+| `(tabs)/groups` | My Groups: invites from friends and requests to join groups you host (the tab's badge), then your groups |
+| `(tabs)/chats` | Chats: every group chat and one-on-one chat with friends, newest first, unread dots; New message |
+| `chat/dm/[id]`, `chat/group/[id]` | A conversation, live (realtime) and marked read when open |
+| `(tabs)/friends` | Friends, each with their upcoming groups and a one-tap Join; friend requests (the tab's badge); Message a friend |
 | `friends/add` | Add a friend by @username, or text / copy / renew your friend link |
 | `add/[code]` | Someone's friend link: one tap to add them (signs you up first if needed) |
 | `invite/[code]` | Private group invite link |
 
 ## Supabase setup
 
-1. `supabase db push` applies `supabase/migrations/` (`0001_init.sql` … `0008_all_theaters_usernames.sql`).
+1. `supabase db push` applies `supabase/migrations/` (`0001_init.sql` … `0009_chats.sql`).
 2. Load `supabase/seed.sql` (8 Manhattan AMC theaters; safe to run again), `supabase/theaters.sql` (every US AMC),
    `supabase/zips.sql` (ZIP centroids, about 1 MB) and `supabase/movies.sql` (the films now playing).
    `theaters.sql` and `zips.sql` come from `node scripts/theaters-sql.mjs <amc_theatres_us.geojson> <2024_Gaz_zcta_national.txt>`
@@ -193,4 +195,4 @@ node e2e/smoke.web.js
 ```
 
 The smoke test needs the export served at `BASE_URL` (default `http://localhost:8099`) with an SPA fallback.
-It clicks through browse, join, sign-up, chat, seat, report and start-a-group (tapping a showtime) on the demo backend.
+It clicks through browse, join, sign-up, chat, seat, report, start-a-group (tapping a showtime, the size slider), the Chats tab and direct messages on the demo backend.

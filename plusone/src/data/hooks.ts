@@ -15,6 +15,8 @@ export const qk = {
   group: (id: string) => ['group', id] as const,
   messages: (id: string) => ['messages', id] as const,
   me: ['me'] as const,
+  chats: ['chats'] as const,
+  dm: (userId: string) => ['dm', userId] as const,
   nearby: (zip: string) => ['nearby', zip] as const,
   user: (username: string) => ['user', username] as const,
   friends: ['friends'] as const,
@@ -70,6 +72,41 @@ export function useMessages(groupId: string, enabled: boolean) {
   return useQuery({ queryKey: qk.messages(groupId), queryFn: () => backend.listMessages(groupId), enabled });
 }
 
+/** Your group and one-on-one chats, newest first. Kept fresh by `useChatsLive` (and a slow poll as a backstop). */
+export const useChats = () =>
+  useQuery({ queryKey: qk.chats, queryFn: () => backend.listChats(), refetchInterval: 60_000 });
+/** Mount once (the tab bar): refreshes chats, open conversations and unread counts when a message arrives. */
+export function useChatsLive(enabled: boolean) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!enabled) return;
+    return backend.subscribeChats(() => {
+      qc.invalidateQueries({ queryKey: qk.chats });
+      qc.invalidateQueries({ queryKey: ['dm'] });
+    });
+  }, [enabled, qc]);
+}
+export const useDirectMessages = (userId: string) =>
+  useQuery({ queryKey: qk.dm(userId), queryFn: () => backend.listDirectMessages(userId) });
+export function useSendDirectMessage(userId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: string) => backend.sendDirectMessage(userId, body),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: qk.dm(userId) }), qc.invalidateQueries({ queryKey: qk.chats })]),
+  });
+}
+/**
+ * Marks a chat read whenever `latest` (the newest message's id) changes while it's open,
+ * then refreshes the unread dots.
+ */
+export function useMarkChatRead(kind: 'group' | 'dm', id: string, latest: string | undefined, enabled = true) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!enabled || !id) return;
+    backend.markChatRead(kind, id).then(() => qc.invalidateQueries({ queryKey: qk.chats }), () => {});
+  }, [kind, id, latest, enabled, qc]);
+}
+
 /** After any group change, everything that shows counts or membership is stale. */
 function useInvalidateGroups() {
   const qc = useQueryClient();
@@ -77,6 +114,7 @@ function useInvalidateGroups() {
     qc.invalidateQueries({ queryKey: ['groups'] }),
     qc.invalidateQueries({ queryKey: ['group'] }),
     qc.invalidateQueries({ queryKey: ['messages'] }),
+    qc.invalidateQueries({ queryKey: qk.chats }),
   ]);
 }
 
@@ -113,7 +151,7 @@ export function useSendMessage(groupId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: string) => backend.sendMessage(groupId, body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.messages(groupId) }),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: qk.messages(groupId) }), qc.invalidateQueries({ queryKey: qk.chats })]),
   });
 }
 export function useBlockUser() {
