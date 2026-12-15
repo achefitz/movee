@@ -152,9 +152,10 @@ say('g7', 'maya', 'Who’s in? 🍿');
 
 const blocked = new Set<string>();
 const listeners = new Map<string, Set<() => void>>();
-const notify = (groupId: string) => {
-  listeners.get(groupId)?.forEach((f) => f());
-  listeners.get('*')?.forEach((f) => f());
+const notify = (key: string) => {
+  listeners.get(key)?.forEach((f) => f());
+  // The Chats tab hears about one-on-one messages only.
+  if (key.startsWith('dm:')) listeners.get('*')?.forEach((f) => f());
 };
 const listen = (key: string, onChange: () => void) => {
   const set = listeners.get(key) ?? new Set();
@@ -453,25 +454,17 @@ export const mockBackend: Backend = {
   async listChats() {
     await wait(60);
     const threads: ChatThread[] = [];
-    const lastOf = (list: Message[]) => list.filter((m) => m.kind === 'text' && !(m.userId && blocked.has(m.userId))).at(-1) ?? null;
-    const thread = (kind: ChatThread['kind'], id: string, last: Message | null, fallbackAt: string, extra: Partial<ChatThread>): ChatThread => {
-      const read = reads.get(`${kind}:${id}`);
-      return {
-        kind, id, ...extra,
-        last: last && { body: last.body, authorName: last.authorName, mine: last.userId === ME, createdAt: last.createdAt },
-        unread: !!last && last.userId !== ME && (!read || last.createdAt > read),
-        activityAt: last?.createdAt ?? fallbackAt,
-      };
-    };
-    for (const g of groups) {
-      if (!visible(g) || myStatus(g) !== 'approved') continue;
-      threads.push(thread('group', g.id, lastOf(messages.filter((m) => m.groupId === g.id)), new Date(0).toISOString(), { group: toGroup(g) }));
-    }
     for (const partner of new Set(dms.map((m) => m.groupId))) {
       if (blocked.has(partner)) continue;
-      threads.push(thread('dm', partner, lastOf(dms.filter((m) => m.groupId === partner)), new Date(0).toISOString(), { person: people[partner] }));
+      const last = dms.filter((m) => m.groupId === partner).at(-1)!;
+      const read = reads.get(`dm:${partner}`);
+      const mine = last.userId === ME;
+      threads.push({
+        id: partner, person: people[partner], last: { body: last.body, mine, createdAt: last.createdAt },
+        unread: !mine && (!read || last.createdAt > read),
+      });
     }
-    return threads.sort((a, b) => b.activityAt.localeCompare(a.activityAt));
+    return threads.sort((a, b) => b.last.createdAt.localeCompare(a.last.createdAt));
   },
   async listDirectMessages(userId) {
     await wait(60);

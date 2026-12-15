@@ -161,10 +161,10 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await p.getByText('You and Lena are friends').filter({ visible: true }).first().waitFor();
   await p.getByText('Lena T.').filter({ visible: true }).first().waitFor();
   await shot('21b-friend-added');
-  // Chats: group chats and friends in one tab. Maya's message is unread.
+  // Chats: one-on-one with friends (group chats stay on group pages). Maya's message is unread.
   await tab(/Chats/).click();
   await p.getByRole('button', { name: /^Maya R\., unread: / }).filter({ visible: true }).first().waitFor();
-  await p.getByRole('button', { name: / group chat: / }).filter({ visible: true }).first().waitFor();
+  if (await p.getByText(/^Messages with your friends/).locator('..').getByText('Project Hail Mary').count()) throw new Error('group chats should not be on the Chats tab');
   await shot('21c-chats');
   await p.getByRole('button', { name: /^Maya R\., unread: / }).click();
   await p.getByLabel('Message Maya').fill('Saturday 9pm?');
@@ -177,11 +177,6 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await p.getByRole('button', { name: 'New message' }).click();
   await p.getByRole('button', { name: 'Message Lena T.' }).click();
   await p.getByText('Say hi to Lena.').filter({ visible: true }).first().waitFor();
-  await p.getByRole('button', { name: 'Back' }).filter({ visible: true }).first().click();
-  // A group chat opens on its own screen.
-  await p.getByRole('button', { name: / group chat: / }).filter({ visible: true }).first().click();
-  await p.getByLabel('Message the group').filter({ visible: true }).first().waitFor();
-  await shot('21e-group-chat');
   await p.getByRole('button', { name: 'Back' }).filter({ visible: true }).first().click();
   // Invite a friend into my group, then make it private.
   await tab(/My Groups/).click();

@@ -94,12 +94,12 @@ plusone/
 ├─ src/
 │  ├─ app/                       Expo Router: every file is a screen
 │  │  ├─ _layout.tsx             fonts, providers, root stack
-│  │  ├─ (tabs)/_layout.tsx      Movies · My Groups · Chats · Friends · Profile (badges)
+│  │  ├─ (tabs)/_layout.tsx      Chats · My Groups · Movies · Friends · Profile (badges; opens on Movies)
 │  │  ├─ (tabs)/index.tsx        Movies (home)
 │  │  ├─ (tabs)/groups.tsx
-│  │  ├─ (tabs)/chats.tsx        group chats + direct messages
+│  │  ├─ (tabs)/chats.tsx        one-on-one chats with friends
 │  │  ├─ (tabs)/friends.tsx
-│  │  ├─ chat/dm/[id].tsx, chat/group/[id].tsx  one conversation (components/ChatView.tsx)
+│  │  ├─ chat/dm/[id].tsx         a chat with a friend (components/ChatView.tsx)
 │  │  ├─ (tabs)/profile.tsx
 │  │  ├─ movie/[id].tsx          Movie detail: days, groups going that day
 │  │  ├─ showtime/[id].tsx       Groups for one showtime

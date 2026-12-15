@@ -72,7 +72,7 @@ export function useMessages(groupId: string, enabled: boolean) {
   return useQuery({ queryKey: qk.messages(groupId), queryFn: () => backend.listMessages(groupId), enabled });
 }
 
-/** Your group and one-on-one chats, newest first. Kept fresh by `useChatsLive` (and a slow poll as a backstop). */
+/** Your one-on-one chats, newest first. Kept fresh by `useChatsLive` (and a slow poll as a backstop). */
 export const useChats = () =>
   useQuery({ queryKey: qk.chats, queryFn: () => backend.listChats(), refetchInterval: 60_000 });
 /** Mount once (the tab bar): refreshes chats, open conversations and unread counts when a message arrives. */
@@ -114,7 +114,6 @@ function useInvalidateGroups() {
     qc.invalidateQueries({ queryKey: ['groups'] }),
     qc.invalidateQueries({ queryKey: ['group'] }),
     qc.invalidateQueries({ queryKey: ['messages'] }),
-    qc.invalidateQueries({ queryKey: qk.chats }),
   ]);
 }
 
@@ -151,7 +150,7 @@ export function useSendMessage(groupId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: string) => backend.sendMessage(groupId, body),
-    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: qk.messages(groupId) }), qc.invalidateQueries({ queryKey: qk.chats })]),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.messages(groupId) }),
   });
 }
 export function useBlockUser() {

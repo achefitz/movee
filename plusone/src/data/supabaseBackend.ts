@@ -263,45 +263,29 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     async listChats() {
       const me = await uid();
       if (!me) return [];
-      const name = (p: any) => (p ? (p.last_initial ? `${p.first_name} ${p.last_initial}.` : p.first_name) : '');
-      const [groups, dmRows, readRows] = await Promise.all([
-        this.myGroups(),
-        sb.from('direct_messages').select(`id, sender_id, recipient_id, body, created_at,
+      const [dmRows, readRows] = await Promise.all([
+        sb.from('direct_messages').select(`sender_id, recipient_id, body, created_at,
           sender:profiles!direct_messages_sender_id_fkey(${PROFILE}), recipient:profiles!direct_messages_recipient_id_fkey(${PROFILE})`)
           .order('created_at', { ascending: false }).limit(500),
-        sb.from('chat_reads').select('kind, thread_id, read_at'),
+        sb.from('chat_reads').select('thread_id, read_at').eq('kind', 'dm'),
       ]);
-      const reads = new Map(must(readRows).map((r: any) => [`${r.kind}:${r.thread_id}`, Date.parse(r.read_at)]));
-      const mineGroups = groups.filter((g) => g.myStatus === 'approved');
-      // Newest text message per group chat.
-      const lastByGroup = new Map<string, any>();
-      if (mineGroups.length) {
-        const rows = must(await sb.from('messages').select('group_id, user_id, body, created_at, author:profiles(first_name, last_initial)')
-          .in('group_id', mineGroups.map((g) => g.id)).eq('kind', 'text').order('created_at', { ascending: false }).limit(500));
-        for (const r of rows as any[]) if (!lastByGroup.has(r.group_id)) lastByGroup.set(r.group_id, r);
-      }
-      const thread = (kind: ChatThread['kind'], id: string, r: any, authorId: string | null, author: any, fallbackAt: string, extra: Partial<ChatThread>): ChatThread => {
-        const read = reads.get(`${kind}:${id}`);
-        return {
-          kind, id, ...extra,
-          last: r ? { body: r.body, authorName: name(author), mine: authorId === me, createdAt: r.created_at } : null,
-          unread: !!r && authorId !== me && (read === undefined || Date.parse(r.created_at) > read),
-          activityAt: r?.created_at ?? fallbackAt,
-        };
-      };
-      const threads: ChatThread[] = mineGroups.map((g) => {
-        const r = lastByGroup.get(g.id);
-        return thread('group', g.id, r, r?.user_id ?? null, r?.author, new Date(0).toISOString(), { group: g });
-      });
+      const reads = new Map(must(readRows).map((r: any) => [r.thread_id as string, Date.parse(r.read_at)]));
+      const threads: ChatThread[] = [];
       const seen = new Set<string>();
+      // Rows come newest first: the first row per person is that chat's latest message.
       for (const r of must(dmRows) as any[]) {
         const mine = r.sender_id === me;
         const other = mine ? r.recipient_id : r.sender_id;
         if (seen.has(other)) continue;
         seen.add(other);
-        threads.push(thread('dm', other, r, r.sender_id, r.sender, r.created_at, { person: person(mine ? r.recipient : r.sender) }));
+        const read = reads.get(other);
+        threads.push({
+          id: other, person: person(mine ? r.recipient : r.sender),
+          last: { body: r.body, mine, createdAt: r.created_at },
+          unread: !mine && (read === undefined || Date.parse(r.created_at) > read),
+        });
       }
-      return threads.sort((a, b) => b.activityAt.localeCompare(a.activityAt));
+      return threads;
     },
     async listDirectMessages(userId) {
       const rows = must(await sb.from('direct_messages')
@@ -317,10 +301,9 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       must(await sb.from('direct_messages').insert({ sender_id: me, recipient_id: userId, body: body.trim() }));
     },
     subscribeChats(onChange) {
-      // Realtime only delivers rows you may read, so no filter is needed for group messages.
+      // Realtime only delivers rows you may read: messages you sent or received.
       const ch = sb.channel(`chats:${Math.random().toString(36).slice(2)}`)
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'direct_messages' }, onChange)
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, onChange)
         .subscribe();
       return () => { sb.removeChannel(ch); };
     },

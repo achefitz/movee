@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { PosterArt } from '../../components/art';
 import { Avatar } from '../../components/people';
 import { Screen } from '../../components/Screen';
 import { Sheet } from '../../components/Sheet';
@@ -9,10 +8,10 @@ import { Button, H1, Loading, Sub } from '../../components/ui';
 import { useChats, useFriends } from '../../data/hooks';
 import { useSignedInAction } from '../../lib/authGate';
 import { color, font } from '../../lib/theme';
-import { chatTime, whenLabel } from '../../lib/time';
+import { chatTime } from '../../lib/time';
 import { displayName, type ChatThread } from '../../lib/types';
 
-/** Every conversation in one place: group chats for groups you're in and one-on-one chats with friends. */
+/** One-on-one chats with friends. Group chats live on each group's page. */
 export default function ChatsScreen() {
   const q = useChats();
   const friends = useFriends();
@@ -28,15 +27,15 @@ export default function ChatsScreen() {
         <H1>Chats</H1>
         <Button compact label="New message" onPress={() => gate(() => setPicking(true))} />
       </View>
-      <Sub>Your group chats and messages with friends</Sub>
+      <Sub>Messages with your friends. Group chats are on each group’s page.</Sub>
 
       <View style={{ marginTop: 12 }}>
         {q.isPending ? <Loading />
-          : threads.length ? threads.map((t) => <ThreadRow key={`${t.kind}:${t.id}`} thread={t} />)
+          : threads.length ? threads.map((t) => <ThreadRow key={t.id} thread={t} />)
           : (
             <View style={s.empty}>
               <Text style={s.emptyTitle}>No chats yet</Text>
-              <Sub style={{ textAlign: 'center' }}>Join a group to chat with everyone going, or message a friend.</Sub>
+              <Sub style={{ textAlign: 'center' }}>Message a friend to plan your next movie.</Sub>
             </View>
           )}
       </View>
@@ -68,25 +67,17 @@ export default function ChatsScreen() {
 }
 
 function ThreadRow({ thread: t }: { thread: ChatThread }) {
-  const st = t.group?.showtime;
-  const title = t.kind === 'dm' ? (t.person ? displayName(t.person) : 'Friend') : st?.movie.title ?? 'Group';
-  const preview = t.last
-    ? `${t.last.mine ? 'You' : t.kind === 'group' ? t.last.authorName.split(' ')[0] : ''}${t.last.mine || t.kind === 'group' ? ': ' : ''}${t.last.body}`
-    : st ? `${whenLabel(st.startsAt, undefined, st.theater.tz)} · ${st.theater.name}` : 'No messages yet';
+  const title = displayName(t.person);
+  const preview = `${t.last.mine ? 'You: ' : ''}${t.last.body}`;
   return (
-    <Pressable accessibilityRole="button"
-      accessibilityLabel={`${title}${st ? `, ${whenLabel(st.startsAt, undefined, st.theater.tz)}, group chat` : ''}${t.unread ? ', unread' : ''}: ${preview}`}
-      onPress={() => router.push(t.kind === 'dm' ? `/chat/dm/${t.id}` : `/chat/group/${t.id}`)}
+    <Pressable accessibilityRole="button" accessibilityLabel={`${title}${t.unread ? ', unread' : ''}: ${preview}`}
+      onPress={() => router.push(`/chat/dm/${t.id}`)}
       style={({ pressed }) => [s.row, pressed && { opacity: 0.8 }]}>
-      {t.kind === 'dm' && t.person ? <Avatar person={t.person} size={46} />
-        : st ? <PosterArt movie={st.movie} style={s.poster} titleSize={8} /> : <View style={s.poster} />}
+      <Avatar person={t.person} size={46} />
       <View style={{ flex: 1, flexShrink: 1 }}>
         <View style={s.top}>
-          <Text style={[s.name, { flex: 1 }]} numberOfLines={1}>
-            {title}
-            {st && <Text style={s.when}>  {whenLabel(st.startsAt, undefined, st.theater.tz)}</Text>}
-          </Text>
-          {t.last && <Text style={[s.time, t.unread && { color: color.acc }]}>{chatTime(t.last.createdAt)}</Text>}
+          <Text style={[s.name, { flex: 1 }]} numberOfLines={1}>{title}</Text>
+          <Text style={[s.time, t.unread && { color: color.acc }]}>{chatTime(t.last.createdAt)}</Text>
         </View>
         <View style={s.top}>
           <Text style={[s.preview, { flex: 1 }, t.unread && s.previewUnread]} numberOfLines={1}>{preview}</Text>
@@ -101,10 +92,8 @@ const s = StyleSheet.create({
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: color.line },
   pick: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 12 },
-  poster: { width: 46, height: 46, borderRadius: 10, backgroundColor: color.card },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   name: { color: color.ink, fontFamily: font.semibold, fontSize: 16 },
-  when: { color: color.mute, fontFamily: font.regular, fontSize: 13 },
   time: { color: color.mute, fontFamily: font.regular, fontSize: 12 },
   preview: { color: color.mute, fontFamily: font.regular, fontSize: 14, lineHeight: 20 },
   previewUnread: { color: color.ink, fontFamily: font.medium },

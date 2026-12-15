@@ -74,8 +74,8 @@ To use Supabase, copy `.env.example` to `.env` and fill in the project URL and a
 | `signup` | Sign up or sign in with email, no password: email, emailed 6-digit code, name (modal) |
 | `(tabs)/profile` | Profile, your email (only you see it), AMC Stubs tier, top 4 films, safety, sign out |
 | `(tabs)/groups` | My Groups: invites from friends and requests to join groups you host (the tab's badge), then your groups |
-| `(tabs)/chats` | Chats: every group chat and one-on-one chat with friends, newest first, unread dots; New message |
-| `chat/dm/[id]`, `chat/group/[id]` | A conversation, live (realtime) and marked read when open |
+| `(tabs)/chats` | Chats: one-on-one chats with friends, newest first, unread dots; New message. Group chats stay on each group's page |
+| `chat/dm/[id]` | A chat with a friend, live (realtime) and marked read when open |
 | `(tabs)/friends` | Friends, each with their upcoming groups and a one-tap Join; friend requests (the tab's badge); Message a friend |
 | `friends/add` | Add a friend by @username, or text / copy / renew your friend link |
 | `add/[code]` | Someone's friend link: one tap to add them (signs you up first if needed) |

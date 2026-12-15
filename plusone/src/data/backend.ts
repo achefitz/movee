@@ -67,13 +67,13 @@ export interface Backend {
   sendMessage(groupId: string, body: string): Promise<void>;
   /** Calls `onChange` when a message arrives; returns an unsubscribe function. */
   subscribeMessages(groupId: string, onChange: () => void): () => void;
-  /** Your group chats (groups you're in) and one-on-one chats, most recent first. */
+  /** Your one-on-one chats with friends, most recent first. */
   listChats(): Promise<ChatThread[]>;
   /** One-on-one messages with a friend, oldest first (`groupId` holds the friend's id). */
   listDirectMessages(userId: string): Promise<Message[]>;
   /** Friends only. */
   sendDirectMessage(userId: string, body: string): Promise<void>;
-  /** Calls `onChange` when any of your chats gets a message. Returns an unsubscribe function. */
+  /** Calls `onChange` when a one-on-one message arrives or is sent. Returns an unsubscribe function. */
   subscribeChats(onChange: () => void): () => void;
   /** You've seen this chat up to now (clears its unread dot). */
   markChatRead(kind: 'group' | 'dm', id: string): Promise<void>;

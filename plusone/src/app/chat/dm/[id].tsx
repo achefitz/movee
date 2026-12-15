@@ -15,7 +15,7 @@ export default function DirectChatScreen() {
   const q = useDirectMessages(id);
   const send = useSendDirectMessage(id);
   const friend = friends.data?.find((f) => f.person.id === id);
-  const person = friend?.person ?? chats.data?.find((t) => t.kind === 'dm' && t.id === id)?.person;
+  const person = friend?.person ?? chats.data?.find((t) => t.id === id)?.person;
   const canSend = friend?.state === 'friends';
   useMarkChatRead('dm', id, q.data?.at(-1)?.id, !!q.data);
 
