@@ -4,12 +4,14 @@ import { router } from 'expo-router';
 import { Avatar } from '../../components/people';
 import { Screen } from '../../components/Screen';
 import { Sheet } from '../../components/Sheet';
-import { Button, H1, Loading, Sub } from '../../components/ui';
+import { Compose } from '../../components/icons';
+import { MovieSearchBox } from '../../components/MovieSearch';
+import { Button, Loading, Sub } from '../../components/ui';
 import { useChats, useFriends } from '../../data/hooks';
 import { useSignedInAction } from '../../lib/authGate';
 import { color, font } from '../../lib/theme';
 import { chatTime } from '../../lib/time';
-import { displayName, type ChatThread } from '../../lib/types';
+import { displayName, type ChatThread, type Person } from '../../lib/types';
 
 /** One-on-one chats with friends. Group chats live on each group's page. */
 export default function ChatsScreen() {
@@ -17,30 +19,53 @@ export default function ChatsScreen() {
   const friends = useFriends();
   const gate = useSignedInAction();
   const [picking, setPicking] = useState(false);
+  const [query, setQuery] = useState('');
   const myFriends = (friends.data ?? []).filter((f) => f.state === 'friends').map((f) => f.person)
     .sort((a, b) => a.firstName.localeCompare(b.firstName));
   const threads = q.data ?? [];
+  // Search: name, @username or what was said. Friends you haven't messaged yet show under the chats.
+  const needle = query.trim().toLowerCase().replace(/^@/, '');
+  const matches = (p: Person) => displayName(p).toLowerCase().includes(needle) || !!p.username?.includes(needle);
+  const shown = needle ? threads.filter((t) => matches(t.person) || t.last.body.toLowerCase().includes(needle)) : threads;
+  const others = needle ? myFriends.filter((p) => matches(p) && !threads.some((t) => t.id === p.id)) : [];
 
   return (
     <Screen tabs>
       <View style={s.head}>
-        <H1>Chats</H1>
-        <Button compact label="New message" onPress={() => gate(() => setPicking(true))} />
+        <View style={s.side} />
+        <Text style={s.title} accessibilityRole="header">Chats</Text>
+        <View style={[s.side, { alignItems: 'flex-end' }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="New message" hitSlop={10}
+            onPress={() => gate(() => setPicking(true))} style={({ pressed }) => [s.compose, pressed && { opacity: 0.6 }]}>
+            <Compose />
+          </Pressable>
+        </View>
       </View>
-      <Sub>Messages with your friends. Group chats are on each group’s page.</Sub>
+      {threads.length > 0 && <MovieSearchBox value={query} onChange={setQuery} placeholder="Search chats" />}
 
-      <View style={{ marginTop: 12 }}>
+      <View style={{ marginTop: 8 }}>
         {q.isPending ? <Loading />
-          : threads.length ? threads.map((t) => <ThreadRow key={t.id} thread={t} />)
+          : shown.length ? shown.map((t) => <ThreadRow key={t.id} thread={t} />)
+          : needle ? (others.length ? null : <Sub style={{ textAlign: 'center', marginTop: 24 }}>No chats match “{query.trim()}”.</Sub>)
           : (
             <View style={s.empty}>
               <Text style={s.emptyTitle}>No chats yet</Text>
-              <Sub style={{ textAlign: 'center' }}>Message a friend to plan your next movie.</Sub>
+              <Sub style={{ textAlign: 'center' }}>Message a friend to plan your next movie. Group chats are on each group’s page.</Sub>
             </View>
           )}
+        {others.map((p) => (
+          <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={`Message ${displayName(p)}`}
+            onPress={() => router.push(`/chat/dm/${p.id}`)} style={({ pressed }) => [s.row, pressed && { opacity: 0.8 }]}>
+            <Avatar person={p} size={46} />
+            <View style={{ flex: 1 }}>
+              <Text style={s.name}>{displayName(p)}</Text>
+              <Text style={s.preview}>Start a chat</Text>
+            </View>
+          </Pressable>
+        ))}
       </View>
 
-      <Sheet visible={picking} onClose={() => setPicking(false)} title="Message a friend">
+      <Sheet visible={picking} onClose={() => setPicking(false)} title="New message">
         {myFriends.length ? (
           <ScrollView style={{ maxHeight: 360 }}>
             {myFriends.map((p) => (
@@ -89,7 +114,10 @@ function ThreadRow({ thread: t }: { thread: ChatThread }) {
 }
 
 const s = StyleSheet.create({
-  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  head: { flexDirection: 'row', alignItems: 'center', minHeight: 44, marginTop: 4 },
+  side: { width: 44 },
+  title: { flex: 1, textAlign: 'center', color: color.ink, fontFamily: font.bold, fontSize: 17 },
+  compose: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: color.line },
   pick: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 12 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8 },

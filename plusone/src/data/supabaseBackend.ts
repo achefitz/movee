@@ -136,6 +136,16 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
         .gt('showtime.starts_at', new Date(Date.now() - 3 * 3_600_000).toISOString()));
       return rows.map((r) => group(r, me)).sort(byStart);
     },
+    async pastGroups() {
+      const me = await uid();
+      if (!me) return [];
+      const ids = must(await sb.from('group_members').select('group_id').eq('user_id', me).eq('status', 'approved'))
+        .map((r) => r.group_id);
+      if (!ids.length) return [];
+      const rows = must(await sb.from('groups').select(GROUP).in('id', ids).is('cancelled_at', null)
+        .lt('showtime.starts_at', new Date().toISOString()));
+      return rows.map((r) => group(r, me)).sort((a, b) => b.showtime.startsAt.localeCompare(a.showtime.startsAt));
+    },
     async getGroup(id) {
       const r = must(await sb.from('groups').select(GROUP).eq('id', id).maybeSingle());
       if (!r) throw new Error('group_not_found');

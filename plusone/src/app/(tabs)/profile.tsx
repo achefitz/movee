@@ -6,7 +6,7 @@ import { Screen } from '../../components/Screen';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button, H1, H2, Meta, Note, Sub } from '../../components/ui';
 import { backend } from '../../data';
-import { useMe, useMovies, useMyGroups } from '../../data/hooks';
+import { useMe, useMovies, useMyGroups, usePastGroups } from '../../data/hooks';
 import { color, font, space } from '../../lib/theme';
 import { displayName, hasAccount } from '../../lib/types';
 
@@ -15,6 +15,7 @@ const TIER = { insider: 'Insider', premiere: 'Premiere', a_list: 'A-List' } as c
 export default function ProfileScreen() {
   const me = useMe().data;
   const groups = useMyGroups().data ?? [];
+  const seen = usePastGroups().data ?? [];
   const movies = useMovies().data ?? [];
   const top = (me?.topMovieIds ?? []).map((id) => movies.find((m) => m.id === id)).filter((m) => !!m);
   const signedIn = hasAccount(me);
@@ -36,12 +37,29 @@ export default function ProfileScreen() {
 
       <View style={s.stats}>
         <Stat value={String(groups.filter((g) => g.myStatus === 'approved').length)} label="Groups" />
-        <Stat value="—" label="Show-up rate" />
+        <Stat value={String(seen.length)} label="Movies seen" />
         <Stat value={me?.stubsTier ? TIER[me.stubsTier] : '—'} label="AMC Stubs" />
       </View>
 
       {!signedIn && (
         <Button label="Create an account or sign in" style={{ marginTop: 16 }} onPress={() => router.push('/signup')} />
+      )}
+
+      {signedIn && (
+        <>
+          <H2>Movies seen{seen.length ? ` · ${seen.length}` : ''}</H2>
+          {seen.length ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.page }}
+              contentContainerStyle={{ gap: 12, paddingHorizontal: space.page }}>
+              {seen.map((g) => (
+                <View key={g.id} style={{ width: 80 }}>
+                  <PosterTile movie={g.showtime.movie} width={80} onPress={() => router.push(`/movie/${g.showtime.movie.id}`)} />
+                  <Meta numberOfLines={1}>{seenDate(g.showtime.startsAt)}</Meta>
+                </View>
+              ))}
+            </ScrollView>
+          ) : <Sub>Films you see with a PlusOne group show up here.</Sub>}
+        </>
       )}
 
       {top.length > 0 && (
@@ -65,6 +83,12 @@ export default function ProfileScreen() {
     </Screen>
   );
 }
+
+/** "Dec 11", or "Dec 11, 2025" for another year. */
+const seenDate = (iso: string) => {
+  const d = new Date(iso);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+};
 
 function Stat({ value, label }: { value: string; label: string }) {
   return (

@@ -22,12 +22,12 @@ export function searchMovies(movies: Movie[], query: string, playing: Set<string
     .sort((a, b) => b.sc - a.sc || a.m.title.localeCompare(b.m.title)).map((x) => x.m);
 }
 
-export function MovieSearchBox({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function MovieSearchBox({ value, onChange, placeholder = 'Search movies' }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
   return (
     <View style={s.box}>
       <Text style={s.icon}>⌕</Text>
-      <TextInput value={value} onChangeText={onChange} placeholder="Search movies" placeholderTextColor={color.mute}
-        style={s.input} accessibilityLabel="Search movies" autoCorrect={false} returnKeyType="search" clearButtonMode="while-editing" />
+      <TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={color.mute}
+        style={s.input} accessibilityLabel={placeholder} autoCorrect={false} returnKeyType="search" clearButtonMode="while-editing" />
       {!!value && (
         <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={10} onPress={() => onChange('')}>
           <Text style={s.clear}>✕</Text>

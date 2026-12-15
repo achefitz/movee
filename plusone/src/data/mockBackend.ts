@@ -132,6 +132,12 @@ const groups: Row[] = [
   { id: 'g6', showtimeId: slot(M(2), 't1', 1, 1), hostId: 'dev', visibility: 'private', joinMode: 'open', capacity: 4, note: null, inviteCode: 'd3v5fr1ends', cancelled: false, members: mem(['dev', 'theo']) },
   { id: 'g7', showtimeId: slot(M(4), 't3', 2, 2), hostId: 'maya', visibility: 'private', joinMode: 'approval', capacity: 4, note: null, inviteCode: 'mayam0v1e5', cancelled: false, members: mem(['maya']) },
 ];
+// Movies you've already seen with a group (the Profile's "Movies seen").
+const daysAgo = (d: number, h: number) => { const t = new Date(Date.now() - d * 86_400_000); t.setHours(h, 0, 0, 0); return t; };
+groups.push(
+  { id: 'p1', showtimeId: showtimeAt(M(5), 't1', daysAgo(4, 19)), hostId: 'maya', visibility: 'private', joinMode: 'open', capacity: 4, note: null, inviteCode: null, cancelled: false, members: mem(['maya', ME, 'dev']) },
+  { id: 'p2', showtimeId: showtimeAt(M(7), 't2', daysAgo(11, 20)), hostId: 'dev', visibility: 'private', joinMode: 'open', capacity: 4, note: null, inviteCode: null, cancelled: false, members: mem(['dev', ME]) },
+);
 const invites = new Set<string>(['g7:me']);
 const invited = (gid: string, uid = ME) => invites.has(`${gid}:${uid}`);
 
@@ -249,8 +255,15 @@ export const mockBackend: Backend = {
   },
   async myGroups() {
     await wait();
-    return groups.filter((g) => visible(g) && myStatus(g)).map(toGroup)
+    const cutoff = Date.now() - 3 * 3_600_000;
+    return groups.filter((g) => visible(g) && myStatus(g) && Date.parse(showtimeDetail(g.showtimeId).startsAt) > cutoff).map(toGroup)
       .sort((a, b) => a.showtime.startsAt.localeCompare(b.showtime.startsAt));
+  },
+  async pastGroups() {
+    await wait();
+    if (!hasAccount(me)) return [];
+    return groups.filter((g) => !g.cancelled && myStatus(g) === 'approved' && !upcoming(g)).map(toGroup)
+      .sort((a, b) => b.showtime.startsAt.localeCompare(a.showtime.startsAt));
   },
   async getGroup(id) {
     await wait();

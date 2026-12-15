@@ -54,6 +54,7 @@ export const useShowtime = (id: string) => useQuery({ queryKey: qk.showtime(id),
 export const useGroups = (f: GroupFilter) =>
   useQuery({ queryKey: qk.groups(f), queryFn: () => backend.listGroups(f) });
 export const useMyGroups = () => useQuery({ queryKey: qk.myGroups, queryFn: () => backend.myGroups() });
+export const usePastGroups = () => useQuery({ queryKey: ['groups', 'past'], queryFn: () => backend.pastGroups() });
 export const useGroup = (id: string) => useQuery({ queryKey: qk.group(id), queryFn: () => backend.getGroup(id) });
 export const useFriends = () => useQuery({ queryKey: qk.friends, queryFn: () => backend.listFriends() });
 export const useFriendPlans = () => useQuery({ queryKey: qk.friendPlans, queryFn: () => backend.friendPlans() });

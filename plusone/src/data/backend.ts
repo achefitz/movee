@@ -28,6 +28,8 @@ export interface Backend {
   /** Upcoming groups you can see (public, yours, your friends'), optionally narrowed. Excludes ones you're in when `excludeMine`. */
   listGroups(filter: GroupFilter): Promise<Group[]>;
   myGroups(): Promise<Group[]>;
+  /** Groups you went with whose showtime has passed, most recent first (your "movies seen"). */
+  pastGroups(): Promise<Group[]>;
   getGroup(id: string): Promise<Group>;
   /** Creates the showtime if nobody has entered that film, theater and time yet. */
   createGroup(input: NewGroupInput): Promise<string>;
