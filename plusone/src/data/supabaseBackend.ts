@@ -8,6 +8,8 @@ import type {
   ChatThread, Friend, FriendPlan, FriendState, Group, Me, Member, MemberStatus, Message, Movie, NearbyTheater, Person, Showtime, ShowtimeDetail, Theater,
 } from '../lib/types';
 import { dayRange } from '../lib/time';
+import { getMyDevice } from '../lib/deviceKey';
+import { open, seal, type DeviceKey, type Envelope } from '../lib/e2eeCore';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- rows are mapped into domain types right here.
    Replace with `supabase gen types typescript` output once the project exists. */
@@ -33,6 +35,50 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     return r.data as T;
   };
   const uid = async () => (await sb.auth.getSession()).data.session?.user.id ?? null;
+
+  // ───────── End-to-end encryption (see lib/e2eeCore.ts) ─────────
+  // The server only ever gets `sealed` envelopes; text is encrypted here, per recipient device.
+  const LOCKED = '🔒 Can’t be read on this device';
+  let registeredFor: string | null = null;
+  /** This device's key, published so others can encrypt to it (once per sign-in). */
+  const myDevice = async () => {
+    const me = await uid();
+    if (!me) throw new Error('verification_required');
+    const d = await getMyDevice(me);
+    if (registeredFor !== me) {
+      must(await sb.rpc('register_device_key', { p_device_id: d.deviceId, p_public_key: d.publicKey }));
+      registeredFor = me;
+    }
+    return { me, d };
+  };
+  /** device id → its owner and public key. */
+  const keyCache = new Map<string, { userId: string; publicKey: string }>();
+  const remember = (rows: any[]) => rows.forEach((r) => keyCache.set(r.device_id, { userId: r.user_id, publicKey: r.public_key }));
+  const devicesOf = async (userIds: string[]): Promise<(DeviceKey & { userId: string })[]> => {
+    const rows = must(await sb.from('device_keys').select('device_id, user_id, public_key').in('user_id', userIds)) as any[];
+    remember(rows);
+    return rows.map((r) => ({ deviceId: r.device_id, publicKey: r.public_key, userId: r.user_id }));
+  };
+  /** Encrypts for every device of these people (and all of yours, so you can read it elsewhere). */
+  const sealFor = async (userIds: string[], text: string) => {
+    const { me, d } = await myDevice();
+    const to = await devicesOf([...new Set([me, ...userIds])]);
+    if (!to.some((k) => k.deviceId === d.deviceId)) to.push({ ...d, userId: me });
+    return { me, sealed: seal(text, d, to), reached: new Set(to.map((k) => k.userId)) };
+  };
+  /** Decrypts rows; a message is only trusted if the sending device belongs to its author. */
+  const reveal = async (rows: { sealed: Envelope | null; body: string | null; senderId: string | null }[]) => {
+    if (!rows.some((r) => r.sealed)) return rows.map((r) => ({ text: r.body ?? '', locked: false }));
+    const { d } = await myDevice();
+    const missing = [...new Set(rows.flatMap((r) => (r.sealed?.d && !keyCache.has(r.sealed.d) ? [r.sealed.d] : [])))];
+    if (missing.length) remember(must(await sb.from('device_keys').select('device_id, user_id, public_key').in('device_id', missing)) as any[]);
+    return rows.map((r) => {
+      if (!r.sealed) return { text: r.body ?? '', locked: false };
+      const k = keyCache.get(r.sealed.d);
+      const text = k && k.userId === r.senderId ? open(r.sealed, d, k.publicKey) : null;
+      return text === null ? { text: LOCKED, locked: true } : { text, locked: false };
+    });
+  };
 
   const MOVIE = 'id, title, genre, mpaa_rating, runtime_min, poster_url, backdrop_url, is_rerelease, color_a, color_b';
   const THEATER = 'id, name, neighborhood, city, state, tz, ticket_url';
@@ -252,16 +298,20 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
 
     async listMessages(groupId) {
       const rows = must(await sb.from('messages')
-        .select('id, group_id, user_id, kind, body, created_at, author:profiles(first_name, last_initial)')
-        .eq('group_id', groupId).order('created_at', { ascending: false }).limit(200));
-      return rows.reverse().map((r: any): Message => ({
-        id: String(r.id), groupId: r.group_id, userId: r.user_id, kind: r.kind, body: r.body, createdAt: r.created_at,
+        .select('id, group_id, user_id, kind, body, sealed, created_at, author:profiles(first_name, last_initial)')
+        .eq('group_id', groupId).order('created_at', { ascending: false }).limit(200)).reverse() as any[];
+      const texts = await reveal(rows.map((r) => ({ sealed: r.sealed, body: r.body, senderId: r.user_id })));
+      return rows.map((r, i): Message => ({
+        id: String(r.id), groupId: r.group_id, userId: r.user_id, kind: r.kind, body: texts[i].text, locked: texts[i].locked,
+        createdAt: r.created_at,
         authorName: r.author ? (r.author.last_initial ? `${r.author.first_name} ${r.author.last_initial}.` : r.author.first_name) : '',
       }));
     },
     async sendMessage(groupId, body) {
-      const me = await uid();
-      must(await sb.from('messages').insert({ group_id: groupId, user_id: me, body: body.trim() }));
+      // Encrypted for everyone going right now; people who join later can't read earlier messages.
+      const members = must(await sb.from('group_members').select('user_id').eq('group_id', groupId).eq('status', 'approved')) as any[];
+      const { me, sealed } = await sealFor(members.map((m) => m.user_id), body.trim());
+      must(await sb.from('messages').insert({ group_id: groupId, user_id: me, sealed }));
     },
     subscribeMessages(groupId, onChange) {
       const ch = sb.channel(`messages:${groupId}`)
@@ -274,41 +324,47 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       const me = await uid();
       if (!me) return [];
       const [dmRows, readRows] = await Promise.all([
-        sb.from('direct_messages').select(`sender_id, recipient_id, body, created_at,
+        sb.from('direct_messages').select(`sender_id, recipient_id, body, sealed, created_at,
           sender:profiles!direct_messages_sender_id_fkey(${PROFILE}), recipient:profiles!direct_messages_recipient_id_fkey(${PROFILE})`)
           .order('created_at', { ascending: false }).limit(500),
         sb.from('chat_reads').select('thread_id, read_at').eq('kind', 'dm'),
       ]);
       const reads = new Map(must(readRows).map((r: any) => [r.thread_id as string, Date.parse(r.read_at)]));
-      const threads: ChatThread[] = [];
-      const seen = new Set<string>();
       // Rows come newest first: the first row per person is that chat's latest message.
+      const latest = new Map<string, any>();
       for (const r of must(dmRows) as any[]) {
+        const other = r.sender_id === me ? r.recipient_id : r.sender_id;
+        if (!latest.has(other)) latest.set(other, r);
+      }
+      const rows = [...latest.values()];
+      const texts = await reveal(rows.map((r) => ({ sealed: r.sealed, body: r.body, senderId: r.sender_id })));
+      return rows.map((r, i): ChatThread => {
         const mine = r.sender_id === me;
         const other = mine ? r.recipient_id : r.sender_id;
-        if (seen.has(other)) continue;
-        seen.add(other);
         const read = reads.get(other);
-        threads.push({
+        return {
           id: other, person: person(mine ? r.recipient : r.sender),
-          last: { body: r.body, mine, createdAt: r.created_at },
+          last: { body: texts[i].text, mine, createdAt: r.created_at },
           unread: !mine && (read === undefined || Date.parse(r.created_at) > read),
-        });
-      }
-      return threads;
+        };
+      });
     },
     async listDirectMessages(userId) {
       const rows = must(await sb.from('direct_messages')
-        .select('id, sender_id, recipient_id, body, created_at, author:profiles!direct_messages_sender_id_fkey(first_name, last_initial)')
-        .or(`sender_id.eq.${userId},recipient_id.eq.${userId}`).order('created_at', { ascending: false }).limit(200));
-      return rows.reverse().map((r: any): Message => ({
-        id: String(r.id), groupId: userId, userId: r.sender_id, kind: 'text', body: r.body, createdAt: r.created_at,
+        .select('id, sender_id, recipient_id, body, sealed, created_at, author:profiles!direct_messages_sender_id_fkey(first_name, last_initial)')
+        .or(`sender_id.eq.${userId},recipient_id.eq.${userId}`).order('created_at', { ascending: false }).limit(200)).reverse() as any[];
+      const texts = await reveal(rows.map((r) => ({ sealed: r.sealed, body: r.body, senderId: r.sender_id })));
+      return rows.map((r, i): Message => ({
+        id: String(r.id), groupId: userId, userId: r.sender_id, kind: 'text', body: texts[i].text, locked: texts[i].locked,
+        createdAt: r.created_at,
         authorName: r.author ? (r.author.last_initial ? `${r.author.first_name} ${r.author.last_initial}.` : r.author.first_name) : '',
       }));
     },
     async sendDirectMessage(userId, body) {
-      const me = await uid();
-      must(await sb.from('direct_messages').insert({ sender_id: me, recipient_id: userId, body: body.trim() }));
+      const { me, sealed, reached } = await sealFor([userId], body.trim());
+      // They have no device key yet (haven't opened this version): they couldn't read it.
+      if (!reached.has(userId)) throw new Error('no_keys');
+      must(await sb.from('direct_messages').insert({ sender_id: me, recipient_id: userId, sealed }));
     },
     subscribeChats(onChange) {
       // Realtime only delivers rows you may read: messages you sent or received.
@@ -316,6 +372,9 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'direct_messages' }, onChange)
         .subscribe();
       return () => { sb.removeChannel(ch); };
+    },
+    async prepareChat() {
+      await myDevice();
     },
     async markChatRead(kind, id) {
       must(await sb.rpc('mark_chat_read', { p_kind: kind, p_thread_id: id }));

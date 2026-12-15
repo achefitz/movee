@@ -28,7 +28,7 @@ export default function DirectChatScreen() {
             {person && <Avatar person={person} size={36} />}
             <View style={{ flex: 1 }}>
               <Text style={chatStyles.title} accessibilityRole="header">{person ? displayName(person) : 'Chat'}</Text>
-              {person?.username && <Text style={chatStyles.sub}>@{person.username}</Text>}
+              <Text style={chatStyles.sub}>{person?.username ? `@${person.username} · ` : ''}🔒 End-to-end encrypted</Text>
             </View>
           </View>
         </>

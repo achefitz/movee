@@ -77,6 +77,11 @@ export interface Backend {
   sendDirectMessage(userId: string, body: string): Promise<void>;
   /** Calls `onChange` when a one-on-one message arrives or is sent. Returns an unsubscribe function. */
   subscribeChats(onChange: () => void): () => void;
+  /**
+   * Chats are end-to-end encrypted: makes this device's key (if needed) and publishes its public half,
+   * so friends can send you messages. Call once you're signed in.
+   */
+  prepareChat(): Promise<void>;
   /** You've seen this chat up to now (clears its unread dot). */
   markChatRead(kind: 'group' | 'dm', id: string): Promise<void>;
 
@@ -137,6 +142,7 @@ export function friendlyError(e: unknown): string {
     not_host: 'Only the host can do that.',
     cannot_add: 'You can’t add this person.',
     not_friends: 'You can only message friends.',
+    no_keys: 'They need to open the latest PlusOne before you can message them (chats are end-to-end encrypted).',
     'policy for table "direct_messages"': 'You can only message friends.',
     too_many_requests: 'You’ve sent a lot of requests today. Try again tomorrow.',
   };

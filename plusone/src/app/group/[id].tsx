@@ -3,6 +3,7 @@ import { Pressable, Share, StyleSheet, Text, TextInput, View, type ScrollViewIns
 import * as ExpoLinking from 'expo-linking';
 import { openAmc } from '../../lib/amc';
 import { router, useLocalSearchParams } from 'expo-router';
+import { Bubbles } from '../../components/ChatView';
 import { More } from '../../components/icons';
 import { Avatar, PersonRow } from '../../components/people';
 import { Screen } from '../../components/Screen';
@@ -117,6 +118,13 @@ export default function GroupScreen() {
       <H1>{st.movie.title}</H1>
       <Sub style={{ marginBottom: 14 }}>{st.theater.name} · {whenLabel(st.startsAt, undefined, st.theater.tz)}{g.visibility === 'private' ? ' · Private group' : ''}</Sub>
 
+      {g.note && (
+        <View style={s.note}>
+          <Text style={s.noteLabel}>Note from {host ? host.firstName : 'the host'}</Text>
+          <Text style={s.noteBody}>{g.note}</Text>
+        </View>
+      )}
+
       {action}
 
       {inGroup && (
@@ -186,15 +194,8 @@ export default function GroupScreen() {
           </View>
 
           <H2>Group chat</H2>
-          {chat.data?.length ? chat.data.map((m) => m.kind === 'system'
-            ? <Text key={m.id} style={s.system}>{m.body}</Text>
-            : (
-              <View key={m.id} style={[s.msg, m.userId === me?.id && s.msgMe]}>
-                <Text style={[s.msgAuthor, m.userId === me?.id && { color: color.accInk }]}>{m.userId === me?.id ? 'You' : m.authorName}</Text>
-                <Text style={[s.msgBody, m.userId === me?.id && { color: color.accInk }]}>{m.body}</Text>
-              </View>
-            ))
-            : <Sub>Say hi to the group.</Sub>}
+          <Sub style={{ marginTop: -4, marginBottom: 6 }}>🔒 End-to-end encrypted. Only people in the group can read it.</Sub>
+          {chat.data?.length ? <Bubbles messages={chat.data} meId={me?.id} showAuthors /> : <Sub>Say hi to the group.</Sub>}
 
           <View style={s.send}>
             <TextInput value={draft} onChangeText={setDraft} placeholder="Message the group" placeholderTextColor={color.mute}
@@ -282,9 +283,7 @@ const s = StyleSheet.create({
     flex: 1, backgroundColor: color.field, borderWidth: 1, borderColor: color.line, borderRadius: 12, paddingHorizontal: 12,
     minHeight: 46, fontSize: 16, color: color.ink, fontFamily: font.regular,
   },
-  msg: { backgroundColor: color.bubble, borderRadius: 14, paddingVertical: 8, paddingHorizontal: 12, marginVertical: 6, maxWidth: '85%', alignSelf: 'flex-start' },
-  msgMe: { backgroundColor: color.acc, alignSelf: 'flex-end' },
-  msgAuthor: { color: color.ink, opacity: 0.7, fontFamily: font.semibold, fontSize: 11 },
-  msgBody: { color: color.ink, fontFamily: font.regular, fontSize: 14, lineHeight: 20 },
-  system: { color: color.mute, fontFamily: font.regular, fontSize: 12, textAlign: 'center', marginVertical: 6 },
+  note: { backgroundColor: color.card, borderWidth: 1, borderColor: color.line, borderRadius: 12, padding: 12, marginBottom: 12 },
+  noteLabel: { color: color.mute, fontFamily: font.semibold, fontSize: 12, marginBottom: 2 },
+  noteBody: { color: color.ink, fontFamily: font.regular, fontSize: 15, lineHeight: 21 },
 });

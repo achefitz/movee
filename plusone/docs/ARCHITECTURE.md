@@ -78,6 +78,28 @@ Expo app ──(supabase-js, RLS)──▶ Supabase Postgres
   `group_invite_code`, `create_group_at`, `set_my_profile`, `find_user`, `username_available`, `nearest_theaters`, `note_theater_pick`, `my_friend_code`,
   `reset_friend_code`, `preview_friend_link` (also signed out), `add_friend_by_link`.
 
+## End-to-end encrypted chat
+
+Group chats and one-on-one chats are encrypted on the sender's device; Supabase stores only ciphertext,
+so nobody with database access (including the project owner) can read them.
+
+- Each device makes an X25519 key pair on first sign-in (`src/lib/deviceKey.ts`). The secret key stays on
+  the device (Keychain / Keystore via expo-secure-store; browser storage on web). The public key goes to
+  `device_keys` via `register_device_key` (10 most recent devices per person). Anyone can read the keys of
+  people they could message: friends and people in their groups.
+- Sending (`src/lib/e2eeCore.ts`, TweetNaCl): a random message key encrypts the text (`secretbox`); the
+  message key is encrypted to every device of every recipient, and every device of the sender (`box`,
+  which also authenticates the sending device). The envelope goes in `messages.sealed` /
+  `direct_messages.sealed`; `body` is null. Check constraints reject plain text (rows from before 0010 are
+  left as they were).
+- Reading: the client looks up the sending device's key, checks it belongs to the message's author, and
+  opens it. Messages this device wasn't a recipient of (a new phone, a cleared browser, joining a group
+  later) show as "Can't be read on this device".
+- Plain on the server: the server's own notes ("Maya joined the group"), the group's note (shown on the
+  group page, no longer posted into the chat), who talks to whom and when.
+- Limits: no key backup or verification codes yet. Whoever runs the server could publish an extra
+  device key for someone and receive messages sent after that; detecting it would need safety numbers.
+
 ## Friend links
 
 Everyone has a personal link (`/add/<code>`, 12 random characters). You text it to friends;
@@ -127,10 +149,11 @@ plusone/
 │  ├─ migrations/0007_movie_list_from_showtimes.sql  film list ranked by synced showtimes
 │  ├─ migrations/0008_all_theaters_usernames.sql  all US AMCs, ZIPs, picks, usernames, one-step sign-up
 │  ├─ migrations/0009_chats.sql  direct messages (friends only), chat read markers
+│  ├─ migrations/0010_e2ee.sql   end-to-end encrypted chat: device public keys, sealed messages
 │  ├─ seed.sql                   AMC NYC theatres (8, Manhattan)
 │  ├─ theaters.sql, zips.sql     every US AMC + ZIP centroids (scripts/theaters-sql.mjs)
 │  ├─ movies.sql                 films now playing (scripts/movies-sql.mjs)
-│  ├─ tests/                     RLS + function tests (run.sh, 135 checks)
+│  ├─ tests/                     RLS + function tests (run.sh, 147 checks)
 │  └─ functions/
 │     └─ sync-showtimes/         SerpApi → parse.ts → TMDB match (tmdb.ts) → upsert; parse.test.ts
 └─ docs/ARCHITECTURE.md

@@ -119,6 +119,9 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await p.getByRole('button', { name: 'Public · anyone' }).click();
   await p.getByRole('button', { name: 'Post public group' }).click();
   await p.getByText('Who’s going · 1 of 4').filter({ visible: true }).first().waitFor();
+  // The note shows on the group page (not posted into the encrypted chat).
+  await p.getByText('Meet at concessions 15 min early').filter({ visible: true }).first().waitFor();
+  await p.getByText('End-to-end encrypted', { exact: false }).filter({ visible: true }).first().waitFor();
   await shot('15-created');
   for (let i = 0; i < 6; i++) {
     const back = p.getByRole('button', { name: /^(Back|Showtimes)$/ }).filter({ visible: true }).first();

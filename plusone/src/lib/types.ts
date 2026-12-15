@@ -83,6 +83,8 @@ export type Message = {
   kind: 'text' | 'system';
   body: string;
   createdAt: string;
+  /** End-to-end encrypted and this device can't open it (sent before this device or before you joined). */
+  locked?: boolean;
 };
 
 /** A one-on-one conversation on the Chats tab. (Group chats live on each group's page.) */

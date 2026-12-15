@@ -287,7 +287,6 @@ export const mockBackend: Backend = {
       inviteCode: Math.random().toString(16).slice(2, 14),
       cancelled: false, members: [{ userId: ME, status: 'approved', seat: null, at: Date.now() }],
     });
-    if (input.note.trim()) say(id, ME, input.note.trim());
     return id;
   },
   async joinGroup(id, inviteCode) {
@@ -497,6 +496,7 @@ export const mockBackend: Backend = {
   subscribeChats(onChange) {
     return listen('*', onChange);
   },
+  async prepareChat() {},
   async markChatRead(kind, id) {
     reads.set(`${kind}:${id}`, new Date().toISOString());
   },

@@ -1,5 +1,7 @@
 \set QUIET 1
 \pset tuples_only on
+-- A sealed chat message (end-to-end encrypted; the server only checks its shape).
+\set env '{"v":1,"n":"bm9uY2U=","c":"Y2lwaGVy","d":"11111111-0000-0000-0000-000000000000","k":{}}'
 create function public.t(label text, q text) returns text language plpgsql as $f$
 declare r text; begin execute q into r; return label || ': ok ' || coalesce(r, ''); exception when others then return label || ': ERR ' || sqlerrm; end $f$;
 grant execute on function public.t to anon, authenticated;
@@ -26,7 +28,9 @@ select t('B joins g2 without code (expect group_not_found)', format($$select joi
 select t('B joins g2 with code (expect pending)', format($$select join_group(%L,%L)::text$$, :'g2', :'code'));
 select t('B sees g2 now (expect 1)', format($$select count(*)::text from groups where id=%L$$, :'g2'));
 select t('B reads g2 chat while pending (expect 0)', format($$select count(*)::text from messages where group_id=%L$$, :'g2'));
-select t('B sends in g1', format($$insert into messages (group_id,user_id,body) values (%L, auth.uid(), 'hey') returning 1$$, :'g1'));
+select t('B sends plain text in g1 (expect check violation)', format($$insert into messages (group_id,user_id,body) values (%L, auth.uid(), 'hey') returning 1$$, :'g1'));
+select t('B sends sealed in g1', format($$insert into messages (group_id,user_id,sealed) values (%L, auth.uid(), %L) returning 1$$, :'g1', :'env'));
+select t('B sends a bad envelope (expect check violation)', format($$insert into messages (group_id,user_id,sealed) values (%L, auth.uid(), '{"c":"x"}') returning 1$$, :'g1'));
 select t('B posts seat G9', format($$update group_members set seat='G9' where group_id=%L and user_id=auth.uid() returning seat$$, :'g1'));
 select t('B bad seat (expect check violation)', format($$update group_members set seat='nope' where group_id=%L and user_id=auth.uid() returning seat$$, :'g1'));
 select t('B changes own status (expect denied)', format($$update group_members set status='approved' where group_id=%L and user_id=auth.uid() returning 1$$, :'g2'));
@@ -34,13 +38,13 @@ set request.jwt.claim.sub = 'dddddddd-0000-0000-0000-000000000000';
 select t('D joins full g1 (expect group_full)', format($$select join_group(%L)::text$$, :'g1'));
 select t('D reads g1 chat as non-member (expect 0)', format($$select count(*)::text from messages where group_id=%L$$, :'g1'));
 select t('D sees g1 members (expect 2)', format($$select count(*)::text from group_members where group_id=%L$$, :'g1'));
-select t('D sends to g1 (expect RLS violation)', format($$insert into messages (group_id,user_id,body) values (%L, auth.uid(), 'x') returning 1$$, :'g1'));
+select t('D sends to g1 (expect RLS violation)', format($$insert into messages (group_id,user_id,sealed) values (%L, auth.uid(), %L) returning 1$$, :'g1', :'env'));
 set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-000000000000';
 select t('A sees pending B in g2 (expect 1)', format($$select count(*)::text from group_members where group_id=%L and status='pending'$$, :'g2'));
 select t('A approves B', format($$select respond_to_request(%L,'bbbbbbbb-0000-0000-0000-000000000000',true)::text$$, :'g2'));
-select t('A reads g1 chat (expect 3: note, join, hey)', format($$select count(*)::text from messages where group_id=%L$$, :'g1'));
+select t('A reads g1 chat (expect 2: join, sealed message; the note stays on the group)', format($$select count(*)::text from messages where group_id=%L$$, :'g1'));
 select block_user('bbbbbbbb-0000-0000-0000-000000000000');
-select t('A reads g1 chat after blocking B (expect 1)', format($$select count(*)::text from messages where group_id=%L$$, :'g1'));
+select t('A reads g1 chat after blocking B (expect 0)', format($$select count(*)::text from messages where group_id=%L$$, :'g1'));
 select t('A reports B', $$insert into reports (reported_user_id, reason) values ('bbbbbbbb-0000-0000-0000-000000000000','harassment') returning 1$$);
 select t('A reads reports (expect 0, moderators only)', $$select count(*)::text from reports$$);
 select t('A leaves g1 as host', format($$select leave_group(%L)::text$$, :'g1'));
@@ -233,20 +237,38 @@ select t('signup: taken username leaves profile blank (expect ok |)',
 -- ───────── Chats: direct messages and read markers (0009) ─────────
 set role authenticated;
 set request.jwt.claim.sub = 'dddddddd-0000-0000-0000-000000000000';
-select t('D messages friend G (expect 1)', $$insert into direct_messages (sender_id, recipient_id, body) values (auth.uid(), '99999999-0000-0000-0000-000000000000', 'popcorn?') returning 1$$);
-select t('D messages non-friend E (expect RLS violation)', $$insert into direct_messages (sender_id, recipient_id, body) values (auth.uid(), 'eeeeeeee-0000-0000-0000-000000000000', 'hi') returning 1$$);
-select t('D sends as G (expect RLS violation)', $$insert into direct_messages (sender_id, recipient_id, body) values ('99999999-0000-0000-0000-000000000000', auth.uid(), 'x') returning 1$$);
-select t('D sends blank (expect check violation)', $$insert into direct_messages (sender_id, recipient_id, body) values (auth.uid(), '99999999-0000-0000-0000-000000000000', '   ') returning 1$$);
-select t('D edits own message (expect denied)', $$update direct_messages set body = 'x' returning 1$$);
+select t('D messages friend G, sealed (expect 1)', format($$insert into direct_messages (sender_id, recipient_id, sealed) values (auth.uid(), '99999999-0000-0000-0000-000000000000', %L) returning 1$$, :'env'));
+select t('D messages G in plain text (expect check violation)', $$insert into direct_messages (sender_id, recipient_id, body) values (auth.uid(), '99999999-0000-0000-0000-000000000000', 'popcorn?') returning 1$$);
+select t('D messages non-friend E (expect RLS violation)', format($$insert into direct_messages (sender_id, recipient_id, sealed) values (auth.uid(), 'eeeeeeee-0000-0000-0000-000000000000', %L) returning 1$$, :'env'));
+select t('D sends as G (expect RLS violation)', format($$insert into direct_messages (sender_id, recipient_id, sealed) values ('99999999-0000-0000-0000-000000000000', auth.uid(), %L) returning 1$$, :'env'));
+select t('D edits own message (expect denied)', $$update direct_messages set sealed = '{}' returning 1$$);
 select mark_chat_read('dm', '99999999-0000-0000-0000-000000000000');
 select mark_chat_read('dm', '99999999-0000-0000-0000-000000000000');
 select t('D marked DM read twice: one row (expect 1)', $$select count(*)::text from chat_reads$$);
 select mark_chat_read('x', gen_random_uuid());
 select t('D marks a bogus kind: still one row (expect 1)', $$select count(*)::text from chat_reads$$);
 set request.jwt.claim.sub = '99999999-0000-0000-0000-000000000000';
-select t('G reads DM from D (expect popcorn?)', $$select body from direct_messages where sender_id = 'dddddddd-0000-0000-0000-000000000000'$$);
+select t('G reads DM from D: ciphertext only (expect Y2lwaGVy null)', $$select (sealed->>'c') || ' ' || coalesce(body, 'null') from direct_messages where sender_id = 'dddddddd-0000-0000-0000-000000000000'$$);
 select t('G sees no read markers of D (expect 0)', $$select count(*)::text from chat_reads$$);
 set request.jwt.claim.sub = 'eeeeeeee-0000-0000-0000-000000000000';
 select t('E sees nobody else''s DMs (expect 0)', $$select count(*)::text from direct_messages$$);
-select t('E messages F whom E blocked (expect RLS violation)', $$insert into direct_messages (sender_id, recipient_id, body) values (auth.uid(), 'ffffffff-0000-0000-0000-000000000000', 'hi') returning 1$$);
+select t('E messages F whom E blocked (expect RLS violation)', format($$insert into direct_messages (sender_id, recipient_id, sealed) values (auth.uid(), 'ffffffff-0000-0000-0000-000000000000', %L) returning 1$$, :'env'));
+
+-- ───────── Device keys (0010) ─────────
+set request.jwt.claim.sub = 'dddddddd-0000-0000-0000-000000000000';
+select t('D registers a device (expect ok)', $$select register_device_key('d0000000-0000-0000-0000-000000000001', 'RGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGQ=')::text$$);
+select t('D registers it again (expect ok)', $$select register_device_key('d0000000-0000-0000-0000-000000000001', 'RGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGQ=')::text$$);
+select t('D swaps that device''s key (expect invalid_device)', $$select register_device_key('d0000000-0000-0000-0000-000000000001', 'WFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFg=')::text$$);
+select t('D registers a bad key (expect check violation)', $$select register_device_key(gen_random_uuid(), 'not-a-key')::text$$);
+select t('D inserts a key directly (expect denied)', $$insert into device_keys (device_id, user_id, public_key) values (gen_random_uuid(), auth.uid(), 'RGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGQ=') returning 1$$);
+do $$ begin for i in 1..12 loop perform register_device_key(gen_random_uuid(), 'RGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGQ='); end loop; end $$;
+select t('D keeps 10 devices at most (expect 10)', $$select count(*)::text from device_keys where user_id = auth.uid()$$);
+set request.jwt.claim.sub = '99999999-0000-0000-0000-000000000000';
+select t('G (friend) sees D''s keys (expect 10)', $$select count(*)::text from device_keys where user_id = 'dddddddd-0000-0000-0000-000000000000'$$);
+select t('G takes D''s device id (expect invalid_device)', $$select register_device_key((select device_id from device_keys where user_id = 'dddddddd-0000-0000-0000-000000000000' limit 1), 'RGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGQ=')::text$$);
+set request.jwt.claim.sub = '88888888-0000-0000-0000-000000000000';
+select t('H (stranger) sees D''s keys (expect 0)', $$select count(*)::text from device_keys where user_id = 'dddddddd-0000-0000-0000-000000000000'$$);
+set role anon;
+select t('anon reads keys (expect denied)', $$select count(*)::text from device_keys$$);
+set role authenticated;
 reset role;

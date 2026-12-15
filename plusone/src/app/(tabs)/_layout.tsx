@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { Tabs } from 'expo-router/tabs';
+import { backend } from '../../data';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text, View, type ColorValue } from 'react-native';
 import { TabIcon, type TabIconName } from '../../components/icons';
@@ -33,6 +35,8 @@ export default function TabsLayout() {
   const me = useMe().data;
   const signedIn = !!me && hasAccount(me);
   useChatsLive(signedIn);
+  // Publish this device's chat key as soon as you're signed in, so friends can message you.
+  useEffect(() => { if (signedIn) backend.prepareChat().catch(() => {}); }, [signedIn, me?.id]);
   // Groups: invites you haven't answered, plus people asking to join groups you host.
   const invites = useFriendPlans().data?.filter((p) => p.invitedYou && !p.group.myStatus).length ?? 0;
   const joinRequests = (useMyGroups().data ?? [])

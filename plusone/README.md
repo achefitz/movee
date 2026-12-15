@@ -83,7 +83,7 @@ To use Supabase, copy `.env.example` to `.env` and fill in the project URL and a
 
 ## Supabase setup
 
-1. `supabase db push` applies `supabase/migrations/` (`0001_init.sql` … `0009_chats.sql`).
+1. `supabase db push` applies `supabase/migrations/` (`0001_init.sql` … `0010_e2ee.sql`).
 2. Load `supabase/seed.sql` (8 Manhattan AMC theaters; safe to run again), `supabase/theaters.sql` (every US AMC),
    `supabase/zips.sql` (ZIP centroids, about 1 MB) and `supabase/movies.sql` (the films now playing).
    `theaters.sql` and `zips.sql` come from `node scripts/theaters-sql.mjs <amc_theatres_us.geojson> <2024_Gaz_zcta_national.txt>`
@@ -181,6 +181,7 @@ switching a group between private and public, pruning synced showtimes, and the 
 
 ```bash
 npm run test:sync
+npm run test:e2ee   # chat encryption: recipients open it, others and tampering can't
 ```
 
 Unit tests for the showtime sync: Google's day labels, times and format names (from a real SerpApi

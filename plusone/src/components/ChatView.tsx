@@ -17,7 +17,7 @@ export function Bubbles({ messages, meId, showAuthors }: { messages: Message[]; 
         return (
           <View key={m.id} style={[s.msg, mine && s.msgMe]}>
             {showAuthors && !mine && <Text style={s.msgAuthor}>{m.authorName}</Text>}
-            <Text style={[s.msgBody, mine && { color: color.accInk }]}>{m.body}</Text>
+            <Text style={[s.msgBody, mine && { color: color.accInk }, m.locked && s.locked]}>{m.body}</Text>
           </View>
         );
       })}
@@ -90,5 +90,6 @@ const s = StyleSheet.create({
   msgMe: { backgroundColor: color.acc, alignSelf: 'flex-end' },
   msgAuthor: { color: color.ink, opacity: 0.7, fontFamily: font.semibold, fontSize: 11 },
   msgBody: { color: color.ink, fontFamily: font.regular, fontSize: 15, lineHeight: 21 },
+  locked: { fontStyle: 'italic', opacity: 0.7, fontSize: 13 },
   system: { color: color.mute, fontFamily: font.regular, fontSize: 12, textAlign: 'center', marginVertical: 8 },
 });
