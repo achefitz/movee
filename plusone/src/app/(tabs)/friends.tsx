@@ -6,7 +6,7 @@ import { Avatar } from '../../components/people';
 import { Screen } from '../../components/Screen';
 import { Sheet, SheetItem } from '../../components/Sheet';
 import { useToast } from '../../components/Toast';
-import { Button, H1, H2, Loading, Note, Sub } from '../../components/ui';
+import { Button, H2, Loading, Note, Sub } from '../../components/ui';
 import { friendlyError } from '../../data';
 import { useFriendPlans, useFriends, useRemoveFriend, useRespondToFriend } from '../../data/hooks';
 import { PlanLine } from '../../components/PlanLine';
@@ -41,13 +41,16 @@ export default function FriendsScreen() {
   return (
     <Screen tabs>
       <View style={s.head}>
-        <H1>Friends</H1>
-        <Pressable accessibilityRole="button" accessibilityLabel="Add friends" hitSlop={10} onPress={addFriends}
-          style={({ pressed }) => [s.icon, pressed && { opacity: 0.6 }]}>
-          <AddPerson />
-        </Pressable>
+        <View style={s.side} />
+        <Text style={s.title} accessibilityRole="header">Friends</Text>
+        <View style={[s.side, { alignItems: 'flex-end' }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Add friends" hitSlop={10} onPress={addFriends}
+            style={({ pressed }) => [s.icon, pressed && { opacity: 0.6 }]}>
+            <AddPerson />
+          </Pressable>
+        </View>
       </View>
-      <Sub>Start a private group and it shows up here next to your name. Your friends can join in one tap.</Sub>
+      <Sub style={{ marginTop: 4 }}>Start a private group and it shows up here next to your name. Your friends can join in one tap.</Sub>
 
       {friends.isPending ? <Loading /> : (
         <>
@@ -138,7 +141,10 @@ export default function FriendsScreen() {
 }
 
 const s = StyleSheet.create({
-  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  // Same header as Chats: small centered title, action icon on the right.
+  head: { flexDirection: 'row', alignItems: 'center', minHeight: 44, marginTop: 4 },
+  side: { width: 44 },
+  title: { flex: 1, textAlign: 'center', color: color.ink, fontFamily: font.bold, fontSize: 17 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: color.line },
   row0: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   friend: { paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: color.line, gap: 8 },
@@ -146,7 +152,7 @@ const s = StyleSheet.create({
   btns: { flexDirection: 'row', gap: 6 },
   name: { color: color.ink, fontFamily: font.semibold, fontSize: 16 },
   meta: { color: color.mute, fontFamily: font.regular, fontSize: 13, lineHeight: 18 },
-  icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
+  icon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   more: { width: 32, height: 40, alignItems: 'center', justifyContent: 'center' },
   empty: { backgroundColor: color.card, borderWidth: 1, borderColor: color.line, borderRadius: 14, padding: 18, alignItems: 'center', gap: 4 },
   emptyTitle: { color: color.ink, fontFamily: font.bold, fontSize: 16 },
