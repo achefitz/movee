@@ -17,7 +17,8 @@ export type SupabaseIdentity = {
   name: string | null;
 };
 
-const url = () => (process.env.SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
+// Just the project URL: tolerate a pasted API path like ".../rest/v1" or ".../auth/v1".
+const url = () => (process.env.SUPABASE_URL ?? '').trim().replace(/\/+$/, '').replace(/\/(rest|auth)\/v1$/, '');
 const anonKey = () => (process.env.SUPABASE_ANON_KEY ?? '').trim();
 
 export const supabaseConfigured = () => !!(url() && anonKey());

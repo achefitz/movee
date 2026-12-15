@@ -14,7 +14,7 @@ delete process.env.DATABASE_URL;
 process.env.TMDB_API_KEY = 'fake';
 process.env.SIGNUP_LIMIT_PER_HOUR = '1000'; // the test signs up ~30 users from one IP
 process.env.LOGIN_LIMIT_PER_IP = '1000'; // many wrong-password checks come from one IP
-process.env.SUPABASE_URL = 'https://fake-project.supabase.co';
+process.env.SUPABASE_URL = 'https://fake-project.supabase.co/rest/v1/'; // a pasted API path is trimmed off
 process.env.SUPABASE_ANON_KEY = 'fake-anon-key';
 process.env.IMDB_CACHE_FILE = `${(await import('node:os')).tmpdir()}/movee-e2e-imdb-${process.pid}.tsv.gz`;
 
