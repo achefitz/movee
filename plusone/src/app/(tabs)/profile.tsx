@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { PosterTile } from '../../components/art';
@@ -10,12 +11,17 @@ import { useMe, useMovies, useMyGroups, usePastGroups } from '../../data/hooks';
 import { color, font, space } from '../../lib/theme';
 import { displayName, hasAccount } from '../../lib/types';
 
+const COLS = 4;
+const GAP = 10;
 const TIER = { insider: 'Insider', premiere: 'Premiere', a_list: 'A-List' } as const;
 
 export default function ProfileScreen() {
   const me = useMe().data;
   const groups = useMyGroups().data ?? [];
   const seen = usePastGroups().data ?? [];
+  const [showSeen, setShowSeen] = useState(false);
+  const [gridW, setGridW] = useState(0);
+  const tileW = Math.floor((gridW - GAP * (COLS - 1)) / COLS);
   const movies = useMovies().data ?? [];
   const top = (me?.topMovieIds ?? []).map((id) => movies.find((m) => m.id === id)).filter((m) => !!m);
   const signedIn = hasAccount(me);
@@ -47,18 +53,23 @@ export default function ProfileScreen() {
 
       {signedIn && (
         <>
-          <H2>Movies seen{seen.length ? ` · ${seen.length}` : ''}</H2>
-          {seen.length ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.page }}
-              contentContainerStyle={{ gap: 12, paddingHorizontal: space.page }}>
-              {seen.map((g) => (
-                <View key={g.id} style={{ width: 80 }}>
-                  <PosterTile movie={g.showtime.movie} width={80} onPress={() => router.push(`/movie/${g.showtime.movie.id}`)} />
+          {/* Collapsed until you tap it; then a poster grid, newest first. */}
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: showSeen }}
+            accessibilityLabel={`Movies seen, ${seen.length}`} accessibilityHint={showSeen ? 'Hides the posters' : 'Shows the posters'}
+            onPress={() => setShowSeen((v) => !v)} style={({ pressed }) => [s.seenHead, pressed && { opacity: 0.7 }]}>
+            <Text style={s.seenTitle}>Movies seen{seen.length ? ` · ${seen.length}` : ''}</Text>
+            <Text style={s.chev}>{showSeen ? '▴' : '▾'}</Text>
+          </Pressable>
+          {showSeen && (seen.length ? (
+            <View style={s.grid} onLayout={(e) => setGridW(e.nativeEvent.layout.width)}>
+              {gridW > 0 && seen.map((g) => (
+                <View key={g.id} style={{ width: tileW }}>
+                  <PosterTile movie={g.showtime.movie} width={tileW} onPress={() => router.push(`/movie/${g.showtime.movie.id}`)} />
                   <Meta numberOfLines={1}>{seenDate(g.showtime.startsAt)}</Meta>
                 </View>
               ))}
-            </ScrollView>
-          ) : <Sub>Films you see with a PlusOne group show up here.</Sub>}
+            </View>
+          ) : <Sub>Films you see with a PlusOne group show up here.</Sub>)}
         </>
       )}
 
@@ -100,6 +111,10 @@ function Stat({ value, label }: { value: string; label: string }) {
 }
 
 const s = StyleSheet.create({
+  seenHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 22, marginBottom: 10, minHeight: 32 },
+  seenTitle: { color: color.ink, fontFamily: font.bold, fontSize: 18 },
+  chev: { color: color.mute, fontSize: 16 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
   head: { flexDirection: 'row', gap: 12, alignItems: 'center', marginTop: 12 },
   blank: { width: 56, height: 56, borderRadius: 28, backgroundColor: color.tag },
   name: { color: color.ink, fontFamily: font.bold, fontSize: 18 },
