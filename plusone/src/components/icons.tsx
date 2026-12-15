@@ -35,6 +35,14 @@ export const TabIcon = ({ name, size = 22, color }: P & { name: TabIconName }) =
   </Svg>
 );
 
+/** Person with a plus: add friends. */
+export const AddPerson = ({ size = 24, color = C.ink }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+    <Circle cx={10} cy={8} r={4} />
+    <Path d="M3 20c0-3.9 3.1-6 7-6s7 2.1 7 6M19 8v6M16 11h6" />
+  </Svg>
+);
+
 /** Compose (pencil on a square): start a new message. */
 export const Compose = ({ size = 22, color = C.ink }: P) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">

@@ -150,7 +150,7 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await p.getByText(/^Your friends/).locator('..').getByRole('button', { name: 'Join', exact: true }).first().click();
   await p.getByText('You’re in with', { exact: false }).filter({ visible: true }).first().waitFor();
   await shot('19-friends-joined');
-  await p.getByRole('button', { name: '+ Add friends' }).click();
+  await p.getByRole('button', { name: 'Add friends', exact: true }).filter({ visible: true }).first().click();
   await p.getByLabel('Your friend link').filter({ visible: true }).first().waitFor();
   // Add someone by username.
   await p.getByLabel('Friend’s username').fill('@OmarF');

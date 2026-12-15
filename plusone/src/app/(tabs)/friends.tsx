@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { More } from '../../components/icons';
+import { AddPerson, More } from '../../components/icons';
 import { Avatar } from '../../components/people';
 import { Screen } from '../../components/Screen';
 import { Sheet, SheetItem } from '../../components/Sheet';
@@ -42,7 +42,10 @@ export default function FriendsScreen() {
     <Screen tabs>
       <View style={s.head}>
         <H1>Friends</H1>
-        <Button compact label="+ Add friends" onPress={addFriends} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Add friends" hitSlop={10} onPress={addFriends}
+          style={({ pressed }) => [s.icon, pressed && { opacity: 0.6 }]}>
+          <AddPerson />
+        </Pressable>
       </View>
       <Sub>Start a private group and it shows up here next to your name. Your friends can join in one tap.</Sub>
 
@@ -143,6 +146,7 @@ const s = StyleSheet.create({
   btns: { flexDirection: 'row', gap: 6 },
   name: { color: color.ink, fontFamily: font.semibold, fontSize: 16 },
   meta: { color: color.mute, fontFamily: font.regular, fontSize: 13, lineHeight: 18 },
+  icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
   more: { width: 32, height: 40, alignItems: 'center', justifyContent: 'center' },
   empty: { backgroundColor: color.card, borderWidth: 1, borderColor: color.line, borderRadius: 14, padding: 18, alignItems: 'center', gap: 4 },
   emptyTitle: { color: color.ink, fontFamily: font.bold, fontSize: 16 },
