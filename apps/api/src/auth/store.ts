@@ -9,8 +9,6 @@ export type User = {
   hasRecoveryCode: boolean;
   /** False for accounts made with Google or an emailed code (no password to change). */
   hasPassword: boolean;
-  /** Signs in with Google. */
-  hasGoogle: boolean;
   createdAt: number;
 };
 
@@ -19,17 +17,17 @@ export type Follow = { user: User; status: FollowStatus; since: number };
 
 export type UserWithHash = User & { passwordHash: string | null; recoveryCodeHash: string | null };
 
-export type NewUser = { id: string; username: string; passwordHash: string | null; googleSub?: string | null; email?: string | null };
+export type NewUser = { id: string; username: string; passwordHash: string | null; supabaseId?: string | null; email?: string | null };
 
 export interface AuthStore {
   /** Returns null when the username (case-insensitive) is taken. */
   createUser(u: NewUser): Promise<User | null>;
   findByUsername(username: string): Promise<UserWithHash | null>;
-  findByGoogleSub(sub: string): Promise<User | null>;
+  findBySupabaseId(id: string): Promise<User | null>;
   /** `email` lowercase. */
   findByEmail(email: string): Promise<User | null>;
-  /** Links a Google account (and its email, if the account has none yet). */
-  linkGoogle(id: string, sub: string, email: string | null): Promise<void>;
+  /** Links a Supabase sign-in (and its email, if the account has none yet). */
+  linkSupabase(id: string, supabaseId: string, email: string | null): Promise<void>;
   findById(id: string): Promise<User | null>;
   /**
    * Accounts whose username starts with `text` (then ones containing it), shortest first.
@@ -75,7 +73,6 @@ type UserRow = {
   isPrivate: boolean;
   recoveryCodeHash?: string | null;
   passwordHash?: string | null;
-  googleSub?: string | null;
   createdAt: Date | number;
 };
 
@@ -88,7 +85,6 @@ const pub = (u: UserRow): User => ({
   isPrivate: !!u.isPrivate,
   hasRecoveryCode: !!u.recoveryCodeHash,
   hasPassword: !!u.passwordHash,
-  hasGoogle: !!u.googleSub,
   createdAt: u.createdAt instanceof Date ? u.createdAt.getTime() : u.createdAt,
 });
 
@@ -102,25 +98,25 @@ export async function createPgAuthStore(): Promise<AuthStore> {
       const rows = await db.insert(users)
         .values({
           id: u.id, username: u.username, usernameLower: u.username.toLowerCase(), passwordHash: u.passwordHash,
-          googleSub: u.googleSub ?? null, email: u.email ?? null,
+          supabaseId: u.supabaseId ?? null, email: u.email ?? null,
         })
-        .onConflictDoNothing() // username, Google account or email already used
+        .onConflictDoNothing() // username, sign-in or email already used
         .returning();
       return rows[0] ? pub(rows[0]) : null;
     },
-    async findByGoogleSub(sub) {
-      const [r] = await db.select().from(users).where(eq(users.googleSub, sub)).limit(1);
+    async findBySupabaseId(id) {
+      const [r] = await db.select().from(users).where(eq(users.supabaseId, id)).limit(1);
       return r ? pub(r) : null;
     },
     async findByEmail(email) {
       const [r] = await db.select().from(users).where(eq(users.email, email)).limit(1);
       return r ? pub(r) : null;
     },
-    async linkGoogle(id, sub, email) {
-      await db.update(users).set({ googleSub: sub }).where(eq(users.id, id));
+    async linkSupabase(id, supabaseId, email) {
+      await db.update(users).set({ supabaseId }).where(eq(users.id, id));
       if (email) {
         await db.update(users).set({ email }).where(and(eq(users.id, id), sql`${users.email} is null`))
-          .catch(() => {}); // email already on another account: keep just the Google link
+          .catch(() => {}); // email already on another account: keep just the sign-in link
       }
     },
     async findByUsername(username) {
@@ -220,7 +216,7 @@ export async function createPgAuthStore(): Promise<AuthStore> {
 // ------------------------------------------------------------------ in-memory (tests, or no DATABASE_URL)
 
 export function createMemoryAuthStore(): AuthStore {
-  type Row = UserRow & { passwordHash: string | null; recoveryCodeHash: string | null; googleSub: string | null; email: string | null };
+  type Row = UserRow & { passwordHash: string | null; recoveryCodeHash: string | null; supabaseId: string | null; email: string | null };
   const byId = new Map<string, Row>();
   const sessions = new Map<string, { userId: string; expiresAt: number }>();
   // followerId → followeeId → { status, since }
@@ -231,29 +227,29 @@ export function createMemoryAuthStore(): AuthStore {
       const lower = u.username.toLowerCase();
       for (const x of byId.values()) {
         if (x.username.toLowerCase() === lower) return null;
-        if (u.googleSub && x.googleSub === u.googleSub) return null;
+        if (u.supabaseId && x.supabaseId === u.supabaseId) return null;
         if (u.email && x.email === u.email) return null;
       }
       const row: Row = {
         id: u.id, username: u.username, passwordHash: u.passwordHash, recoveryCodeHash: null,
-        googleSub: u.googleSub ?? null, email: u.email ?? null,
+        supabaseId: u.supabaseId ?? null, email: u.email ?? null,
         hasSeenTutorial: false, favoriteGenres: [], onboardedAt: null, isPrivate: false, createdAt: Date.now(),
       };
       byId.set(u.id, row);
       return pub(row);
     },
-    async findByGoogleSub(sub) {
-      for (const x of byId.values()) if (x.googleSub === sub) return pub(x);
+    async findBySupabaseId(id) {
+      for (const x of byId.values()) if (x.supabaseId === id) return pub(x);
       return null;
     },
     async findByEmail(email) {
       for (const x of byId.values()) if (x.email === email) return pub(x);
       return null;
     },
-    async linkGoogle(id, sub, email) {
+    async linkSupabase(id, supabaseId, email) {
       const u = byId.get(id);
       if (!u) return;
-      u.googleSub = sub;
+      u.supabaseId = supabaseId;
       if (email && !u.email && ![...byId.values()].some(x => x.email === email)) u.email = email;
     },
     async findByUsername(username) {

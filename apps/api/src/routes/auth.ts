@@ -5,8 +5,7 @@ import { getDummyHash, hashPassword, hashToken, newSessionToken, verifyPassword 
 import { forgetSession, forgetUser, requireAuth, SESSION_DAYS } from '../auth/middleware';
 import { RateLimiter } from '../auth/rateLimit';
 import { MAX_PASSWORD, MIN_PASSWORD, newRecoveryCode, normaliseRecoveryCode, passwordProblem } from '../auth/passwordPolicy';
-import { checkEmailCode, EMAIL_RE, emailConfigured, sendEmailCode } from '../auth/emailCode';
-import { googleConfigured, verifyGoogleIdToken } from '../auth/google';
+import { supabaseConfigured, supabasePublicConfig, verifySupabaseToken } from '../auth/supabase';
 import { makeSignupToken, readSignupToken, type SignupClaim } from '../auth/signupToken';
 import type { User } from '../auth/store';
 import { getAuthStore } from '../lib/stores';
@@ -35,9 +34,6 @@ const Recover = z.object({ username: Username, code: z.string().min(4).max(40), 
 const loginByIp = new RateLimiter(Number(process.env.LOGIN_LIMIT_PER_IP) || 20, 15 * 60_000);
 const loginByUser = new RateLimiter(8, 15 * 60_000);
 const signupByIp = new RateLimiter(Number(process.env.SIGNUP_LIMIT_PER_HOUR) || 10, 60 * 60_000);
-// Emailed codes: sends per IP and per address, and wrong codes per IP.
-const emailSendByIp = new RateLimiter(10, 60 * 60_000);
-const emailSendByAddress = new RateLimiter(5, 60 * 60_000);
 
 const ipOf = (req: Request) => req.ip ?? req.socket.remoteAddress ?? 'unknown';
 
@@ -205,11 +201,13 @@ router.post('/recover', async (req, res, next) => {
 });
 
 // ------------------------------------------------------------------ Google / emailed-code sign-in
-// Both prove who someone is; a known account signs straight in, a new one gets a signupToken
-// and picks a username (POST /complete). These accounts have no password until they add one.
+// Supabase Auth runs both (as in PlusOne); the app then sends us the Supabase access token.
+// A known account signs straight in; a new person gets a signupToken and picks a username
+// (POST /complete). These accounts have no password until they add one.
 
 router.get('/options', (_req, res) => {
-  res.json({ google: googleConfigured(), email: emailConfigured() });
+  const supabase = supabasePublicConfig();
+  res.json({ google: !!supabase, email: !!supabase, supabase });
 });
 
 /** A free username from a name or email: letters, digits and _ only, numbered if taken. */
@@ -225,84 +223,44 @@ async function suggestUsername(from: string | null): Promise<string> {
   return `@${base}${Date.now() % 100000}`;
 }
 
-async function signInOrAskUsername(res: Response, existing: User | null, claim: SignupClaim, hint: string | null) {
-  if (existing) return void res.json(await startSession(existing));
-  res.json({ needsUsername: true, signupToken: makeSignupToken(claim), suggestion: await suggestUsername(hint) });
-}
+const SupabaseBody = z.object({ accessToken: z.string().min(20).max(8192) });
 
-const GoogleBody = z.object({ idToken: z.string().min(20).max(8192) });
-
-router.post('/google', async (req, res, next) => {
+router.post('/supabase', async (req, res, next) => {
   try {
-    if (!googleConfigured()) return void res.status(503).json({ error: "Google sign-in isn't set up yet." });
-    const parsed = GoogleBody.safeParse(req.body);
-    if (!parsed.success) return void res.status(400).json({ error: 'Missing Google sign-in.' });
+    if (!supabaseConfigured()) return void res.status(503).json({ error: "Google and email sign-in aren't set up yet." });
+    const parsed = SupabaseBody.safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ error: 'Missing sign-in.' });
     const ip = ipOf(req);
     const wait = loginByIp.retryAfter(ip);
     if (wait) return tooMany(res, wait);
-    const g = await verifyGoogleIdToken(parsed.data.idToken);
-    if (!g) {
+    let who;
+    try {
+      who = await verifySupabaseToken(parsed.data.accessToken);
+    } catch (err) {
+      logger.error({ err }, 'supabase user check failed');
+      return void res.status(502).json({ error: "Couldn't reach the sign-in service. Try again in a minute." });
+    }
+    if (!who) {
       loginByIp.hit(ip);
-      return void res.status(401).json({ error: "Google sign-in didn't work. Try again." });
+      return void res.status(401).json({ error: "That sign-in didn't work. Try again." });
     }
     const store = await getAuthStore();
-    let user = await store.findByGoogleSub(g.sub);
-    // Same verified email as an account made with an emailed code: that's this person, link it.
-    if (!user && g.email) {
-      const byEmail = await store.findByEmail(g.email);
+    let user = await store.findBySupabaseId(who.id);
+    // Same confirmed email as an existing Movee account: that's this person, link it.
+    if (!user && who.email) {
+      const byEmail = await store.findByEmail(who.email);
       if (byEmail) {
-        await store.linkGoogle(byEmail.id, g.sub, g.email);
+        await store.linkSupabase(byEmail.id, who.id, who.email);
         forgetUser(byEmail.id);
-        user = { ...byEmail, hasGoogle: true };
+        user = byEmail;
       }
     }
-    await signInOrAskUsername(res, user, { kind: 'google', sub: g.sub, email: g.email, name: g.name },
-      g.name ?? g.email?.split('@')[0] ?? null);
-  } catch (err) {
-    next(err);
-  }
-});
-
-const EmailBody = z.object({ email: z.string().trim().toLowerCase().max(254).regex(EMAIL_RE) });
-const EmailVerify = EmailBody.extend({ code: z.string().trim().regex(/^\d{6}$/) });
-
-router.post('/email/start', async (req, res, next) => {
-  try {
-    if (!emailConfigured()) return void res.status(503).json({ error: "Email sign-in isn't set up yet." });
-    const parsed = EmailBody.safeParse(req.body);
-    if (!parsed.success) return void res.status(400).json({ error: 'Enter a valid email address.' });
-    const { email } = parsed.data;
-    const ip = ipOf(req);
-    const wait = Math.max(emailSendByIp.retryAfter(ip), emailSendByAddress.retryAfter(email));
-    if (wait) return tooMany(res, wait);
-    emailSendByIp.hit(ip);
-    emailSendByAddress.hit(email);
-    try {
-      await sendEmailCode(email);
-    } catch {
-      return void res.status(502).json({ error: "Couldn't send the email. Try again in a minute." });
-    }
-    res.json({ ok: true });
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.post('/email/verify', async (req, res, next) => {
-  try {
-    if (!emailConfigured()) return void res.status(503).json({ error: "Email sign-in isn't set up yet." });
-    const parsed = EmailVerify.safeParse(req.body);
-    if (!parsed.success) return void res.status(400).json({ error: 'Enter the 6-digit code from the email.' });
-    const { email, code } = parsed.data;
-    const ip = ipOf(req);
-    const wait = loginByIp.retryAfter(ip);
-    if (wait) return tooMany(res, wait);
-    if (!checkEmailCode(email, code)) {
-      loginByIp.hit(ip);
-      return void res.status(401).json({ error: "That code isn't right, or it expired. Check the email or send a new one." });
-    }
-    const store = await getAuthStore();
-    await signInOrAskUsername(res, await store.findByEmail(email), { kind: 'email', email }, email.split('@')[0]);
+    if (user) return void res.json(await startSession(user));
+    res.json({
+      needsUsername: true,
+      signupToken: makeSignupToken({ kind: 'supabase', id: who.id, email: who.email }),
+      suggestion: await suggestUsername(who.name ?? who.email?.split('@')[0] ?? null),
+    });
   } catch (err) {
     next(err);
   }
@@ -342,7 +300,7 @@ router.post('/complete', async (req, res, next) => {
 
     const store = await getAuthStore();
     // Already finished on another tab/device: just sign in.
-    const already = claim.kind === 'google' ? await store.findByGoogleSub(claim.sub) : await store.findByEmail(claim.email);
+    const already = await store.findBySupabaseId(claim.id);
     if (already) return void res.json(await startSession(already));
 
     const ip = ipOf(req);
@@ -351,16 +309,18 @@ router.post('/complete', async (req, res, next) => {
     if (await store.findByUsername(username)) return void res.status(409).json({ error: 'That username is taken.' });
     const created = await store.createUser({
       id: randomUUID(), username, passwordHash: null,
-      googleSub: claim.kind === 'google' ? claim.sub : null,
+      supabaseId: claim.id,
       email: claim.email,
     });
     if (!created) {
-      // Lost a race for the username, or the email belongs to a password account made meanwhile.
+      // Lost a race for the username (or for this sign-in / email, made on another device meanwhile).
       if (await store.findByUsername(username)) return void res.status(409).json({ error: 'That username is taken.' });
-      return void res.status(409).json({ error: 'That email is already on an account. Log in with it instead.' });
+      const made = await store.findBySupabaseId(claim.id);
+      if (made) return void res.json(await startSession(made));
+      return void res.status(409).json({ error: 'That email is already on an account. Sign in with it instead.' });
     }
     signupByIp.hit(ip);
-    logger.info({ userId: created.id, via: claim.kind }, 'account created');
+    logger.info({ userId: created.id, via: 'supabase' }, 'account created');
     res.status(201).json(await startSession(created));
   } catch (err) {
     next(err);

@@ -29,14 +29,12 @@ services:
         sync: false # the Neon connection string
       - key: ANTHROPIC_API_KEY
         sync: false # optional (profile "viewer type" label); leave empty to skip
-      # Continue with Google: the OAuth client id(s), comma-separated (web, later iOS/Android).
-      - key: GOOGLE_CLIENT_ID
-        sync: false
-      # Use email instead (6-digit codes via Brevo). Both set = the option shows in the app.
-      - key: BREVO_API_KEY
-        sync: false
-      - key: BREVO_SENDER_EMAIL
-        sync: false # a sender address verified in Brevo
+      # Continue with Google + Use email instead, through Supabase Auth (as in PlusOne).
+      # Both are public values (Supabase → Project Settings → API); the app gets them from the API.
+      - key: SUPABASE_URL
+        sync: false # https://<project>.supabase.co
+      - key: SUPABASE_ANON_KEY
+        sync: false # the "anon" / publishable key, NOT the service_role key
       # Signs the short-lived "pick a username" step; Render makes a random one.
       - key: AUTH_SECRET
         generateValue: true
@@ -59,5 +57,3 @@ services:
         value: "22"
       - key: EXPO_PUBLIC_API_URL
         sync: false # the movee-api URL, e.g. https://movee-api.onrender.com
-      - key: EXPO_PUBLIC_GOOGLE_CLIENT_ID
-        sync: false # the Google OAuth *web* client id (same as GOOGLE_CLIENT_ID on movee-api)

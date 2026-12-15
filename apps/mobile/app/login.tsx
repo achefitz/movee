@@ -1,41 +1,62 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/AuthContext';
 import { GoogleSignInButton } from '@/components/GoogleSignInButton';
-import { apiFetch } from '@/services/api';
+import { getAuthOptions, startGoogle, takeReturningSignIn } from '@/services/supabaseAuth';
 import Colors from '@/constants/colors';
 
 /**
- * Sign in / sign up in one place: Continue with Google (new people then just pick a username),
- * Use email instead (a 6-digit code; shown once the server can send email), or the old
- * username + password login for existing accounts.
+ * Sign in / sign up in one place, like PlusOne: Continue with Google or Use email instead (a 6-digit
+ * code), both through Supabase Auth; new people then just pick a username. Plus the old username +
+ * password login for existing accounts. On web, Google and the email's link come back here.
  */
 export default function WelcomeScreen() {
   const insets = useSafeAreaInsets();
-  const { signInWithGoogle } = useAuth();
+  const { signInWithSupabase } = useAuth();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [emailOn, setEmailOn] = useState(false);
 
-  useEffect(() => {
-    apiFetch<{ google: boolean; email: boolean }>('/api/auth/options', { auth: false })
-      .then(o => setEmailOn(o.email))
-      .catch(() => {});
-  }, []);
-
-  const onIdToken = useCallback(async (idToken: string) => {
-    setError('');
-    setBusy(true);
-    const r = await signInWithGoogle(idToken);
-    setBusy(false);
-    if (!r.success) setError(r.error ?? "Google sign-in didn't work.");
+  const finish = useCallback(async (accessToken: string) => {
+    const r = await signInWithSupabase(accessToken);
+    if (!r.success) setError(r.error ?? "Sign-in didn't work.");
     else if (r.needsUsername) router.push('/choose-username');
     // Signed in: the auth gate moves on by itself.
-  }, [signInWithGoogle]);
+  }, [signInWithSupabase]);
+
+  useEffect(() => {
+    getAuthOptions().then(o => setEmailOn(o.email)).catch(() => {});
+    // Back from Google (or the email's sign-in link) on web.
+    (async () => {
+      try {
+        const token = await takeReturningSignIn();
+        if (!token) return;
+        setBusy(true);
+        await finish(token);
+      } catch (e) {
+        setError(`Sign-in didn't work: ${(e as Error).message}`);
+      } finally {
+        setBusy(false);
+      }
+    })();
+  }, [finish]);
+
+  const google = async () => {
+    setError('');
+    setBusy(true);
+    try {
+      const token = await startGoogle(); // web: the page goes to Google and comes back here
+      if (token) await finish(token);
+      if (token || Platform.OS !== 'web') setBusy(false);
+    } catch (e) {
+      setError((e as Error).message || "Google sign-in didn't work.");
+      setBusy(false);
+    }
+  };
 
   return (
     <LinearGradient colors={['#0A0A0F', '#0D0D20', '#0A0A0F']} style={styles.gradient}>
@@ -46,7 +67,7 @@ export default function WelcomeScreen() {
         </View>
 
         <View style={styles.actions}>
-          <GoogleSignInButton onIdToken={onIdToken} onError={setError} busy={busy} />
+          <GoogleSignInButton onPress={google} busy={busy} />
 
           {emailOn ? (
             <TouchableOpacity

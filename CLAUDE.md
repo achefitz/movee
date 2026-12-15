@@ -35,9 +35,8 @@ open items) is `docs/HANDOFF.md`.
   Optional for trying things out; without it everything is in memory and lost on restart.
 - `ANTHROPIC_API_KEY`: optional; Profile tab's "viewer type" label via Claude Haiku
   (`apps/api/src/routes/viewer-type.ts`), rule-based label otherwise. Nothing else needs it.
-- `GOOGLE_CLIENT_ID` (API, comma-separated OAuth client ids) + `EXPO_PUBLIC_GOOGLE_CLIENT_ID` (app, web
-  client id; `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` / `_ANDROID_` for native builds): Continue with Google.
-  `BREVO_API_KEY` + `BREVO_SENDER_EMAIL`: Use email instead. `AUTH_SECRET`: signs signup tokens.
+- `SUPABASE_URL` + `SUPABASE_ANON_KEY` (API only; the app reads them from `GET /api/auth/options`):
+  Continue with Google + Use email instead via Supabase Auth, as in PlusOne. `AUTH_SECRET`: signs signup tokens.
 - `TRUST_PROXY`: set behind a reverse proxy so rate limits see real client IPs. `SIGNUP_LIMIT_PER_HOUR`
   (default 10 per IP).
 - `apps/mobile`: `EXPO_PUBLIC_API_URL` (default `http://localhost:8080`; use a LAN IP on a phone).
@@ -56,20 +55,22 @@ open items) is `docs/HANDOFF.md`.
   5 hex chars of the SHA-1 leave the server; fails open after 2.5 s; `PWNED_CHECK=off` skips it).
   Checked at signup, password change and recovery. App shows a local strength meter
   (`components/PasswordStrength.tsx`). The app trims passwords before sending (login does too).
-- **Sign-in screen** (`app/login.tsx`): big "Continue with Google" (`components/GoogleSignInButton.tsx`,
-  expo-auth-session ID-token flow; web popup returns to `/login`, closed by `WebBrowser.maybeCompleteAuthSession()`
-  in `_layout.tsx`), "Use email instead" (`app/email.tsx`; only shown when `GET /api/auth/options` says
-  email is on), and a small link to username + password (`app/password-login.tsx`, `app/signup.tsx`).
-  Server: `POST /api/auth/google {idToken}` verifies the JWT itself (`auth/google.ts`: Google's JWKS,
-  RS256, iss, aud ∈ `GOOGLE_CLIENT_ID`, exp); `POST /api/auth/email/start|verify` (`auth/emailCode.ts`:
-  Brevo, codes in memory, hashed, 10 min, 5 tries). A known account gets a session; a new person gets
-  `{needsUsername, signupToken, suggestion}` (`auth/signupToken.ts`, HMAC, 30 min) → `app/choose-username.tsx`
-  (live `POST /auth/username-check`) → `POST /auth/complete` creates the account with **no password**
-  (`users.password_hash` nullable; `google_sub` / `email` have unique *indexes*, not constraints:
-  drizzle-kit push prompts before adding a constraint to a non-empty table, which would stall Render's
-  build). A verified Google email matching an email-code account links to it. `user.hasPassword` /
-  `hasGoogle`; such accounts can "Add a password" (password route skips the current one) and have no
-  recovery code until they do. The email is never returned to the app.
+- **Sign-in screen** (`app/login.tsx`), copied from PlusOne: big "Continue with Google", "Use email
+  instead" (`app/email.tsx`, 6-digit code; the email's link works too), and a small link to username +
+  password (`app/password-login.tsx`, `app/signup.tsx`). Both new methods are **Supabase Auth**
+  (`services/supabaseAuth.ts`, supabase-js, PKCE): web Google is a full-page redirect back to
+  `/login?code=…` (`takeReturningSignIn()`); phones use `WebBrowser.openAuthSessionAsync` to
+  `movee://login` (`exp://…/--/login` in Expo Go) + `exchangeCodeForSession`; email = `signInWithOtp` +
+  `verifyOtp`. Supabase only proves identity: the app posts its access token to `POST /api/auth/supabase`,
+  which asks Supabase (`GET {SUPABASE_URL}/auth/v1/user`, `auth/supabase.ts`) whose it is, then the app
+  drops the Supabase session. Known `users.supabase_id` (or a confirmed email matching `users.email`, which
+  links) → Movee session; new → `{needsUsername, signupToken, suggestion}` (`auth/signupToken.ts`, HMAC,
+  30 min) → `app/choose-username.tsx` (live `POST /auth/username-check`) → `POST /auth/complete` creates the
+  account with **no password** (`password_hash` nullable). Unique *indexes*, not constraints, on
+  `supabase_id` / `email` (drizzle-kit push prompts before adding a constraint to a non-empty table, which
+  would stall Render's build; `google_sub` is an unused leftover kept for the same reason). `user.hasPassword`;
+  such accounts can "Add a password" (password route skips the current one) and get no recovery code
+  until they do. The email is never returned to the app.
 - **Change password** `POST /api/auth/password {currentPassword,newPassword}` and **sign out other
   devices** `POST /api/auth/logout-others` (both keep the current session, delete the rest). Wrong
   passwords on these answer **403, not 401**: the app signs out on any 401.

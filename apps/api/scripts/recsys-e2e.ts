@@ -14,9 +14,8 @@ delete process.env.DATABASE_URL;
 process.env.TMDB_API_KEY = 'fake';
 process.env.SIGNUP_LIMIT_PER_HOUR = '1000'; // the test signs up ~30 users from one IP
 process.env.LOGIN_LIMIT_PER_IP = '1000'; // many wrong-password checks come from one IP
-process.env.GOOGLE_CLIENT_ID = 'web-client.apps.googleusercontent.com,ios-client.apps.googleusercontent.com';
-process.env.BREVO_API_KEY = 'fake';
-process.env.BREVO_SENDER_EMAIL = 'hello@movee.test';
+process.env.SUPABASE_URL = 'https://fake-project.supabase.co';
+process.env.SUPABASE_ANON_KEY = 'fake-anon-key';
 process.env.IMDB_CACHE_FILE = `${(await import('node:os')).tmpdir()}/movee-e2e-imdb-${process.pid}.tsv.gz`;
 
 // ------------------------------------------------------------------ fake TMDB
@@ -62,37 +61,25 @@ const FAKE_PEOPLE = [
 const BREACHED = ['correct horse battery staple', 'Tr0ub4dor&3', 'hunter2hunter2'];
 let pwnedDown = false;
 
-// Fake Google: our own RSA key published as Google's, and ID tokens signed with it.
-const { generateKeyPairSync, sign: rsaSign } = await import('node:crypto');
-const googleKey = generateKeyPairSync('rsa', { modulusLength: 2048 });
-const otherKey = generateKeyPairSync('rsa', { modulusLength: 2048 });
-const GOOGLE_KID = 'fake-kid-1';
-function googleIdToken(claims: Record<string, unknown>, key = googleKey.privateKey, kid = GOOGLE_KID): string {
-  const enc = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const now = Math.floor(Date.now() / 1000);
-  const body = `${enc({ alg: 'RS256', kid, typ: 'JWT' })}.${enc({
-    iss: 'https://accounts.google.com', aud: 'web-client.apps.googleusercontent.com', iat: now, exp: now + 3600,
-    email_verified: true, ...claims,
-  })}`;
-  return `${body}.${rsaSign('RSA-SHA256', Buffer.from(body), key).toString('base64url')}`;
+// Fake Supabase Auth: access tokens we hand out map to Supabase users.
+type SbUser = { id: string; email?: string; email_confirmed_at?: string | null; user_metadata?: Record<string, unknown> };
+const sbTokens = new Map<string, SbUser>();
+let sbDown = false;
+function supabaseToken(user: SbUser): string {
+  const t = `sb-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+  sbTokens.set(t, { email_confirmed_at: '2026-01-01T00:00:00Z', ...user });
+  return t;
 }
-// Fake Brevo: remembers the last email per address.
-const sentEmails = new Map<string, { subject: string; text: string }>();
-let brevoDown = false;
 
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: any, init?: any) => {
   const url = new URL(String(input));
-  if (url.hostname === 'www.googleapis.com' && url.pathname === '/oauth2/v3/certs') {
-    const jwk = { ...googleKey.publicKey.export({ format: 'jwk' }), kid: GOOGLE_KID, alg: 'RS256', use: 'sig' };
-    return Response.json({ keys: [jwk] }, { headers: { 'cache-control': 'public, max-age=20000' } });
-  }
-  if (url.hostname === 'api.brevo.com') {
-    if (brevoDown) return new Response('{"message":"down"}', { status: 500 });
-    assert.equal(new Headers(init?.headers).get('api-key'), 'fake');
-    const msg = JSON.parse(init.body);
-    sentEmails.set(msg.to[0].email, { subject: msg.subject, text: msg.textContent });
-    return Response.json({ messageId: 'x' }, { status: 201 });
+  if (url.hostname === 'fake-project.supabase.co' && url.pathname === '/auth/v1/user') {
+    if (sbDown) return new Response('{}', { status: 503 });
+    const h = new Headers(init?.headers);
+    assert.equal(h.get('apikey'), 'fake-anon-key');
+    const u = sbTokens.get((h.get('authorization') ?? '').replace(/^Bearer /, ''));
+    return u ? Response.json(u) : Response.json({ msg: 'invalid JWT' }, { status: 401 });
   }
   if (url.hostname === 'datasets.imdbws.com') {
     const { gzipSync } = await import('node:zlib');
@@ -821,17 +808,18 @@ try {
     ok('sign out of all other devices');
   }
 
-  // 20b. Continue with Google / Use email instead
+  // 20b. Continue with Google / Use email (Supabase Auth, like PlusOne)
   {
     const A2 = `${root}/auth`;
-    assert.deepEqual((await call('GET', `${A2}/options`)).body, { google: true, email: true });
+    const opts = (await call('GET', `${A2}/options`)).body;
+    assert.deepEqual(opts, { google: true, email: true, supabase: { url: 'https://fake-project.supabase.co', anonKey: 'fake-anon-key' } });
+    const sb = (accessToken: string) => call('POST', `${A2}/supabase`, { accessToken });
 
     // New Google user: picks a username, nothing else.
-    const first = await call('POST', `${A2}/google`, { idToken: googleIdToken({ sub: 'g-111', email: 'Jamie.Doe@Gmail.com', name: 'Jamie Doe' }) });
+    const jamie = { id: 'sb-jamie', email: 'Jamie.Doe@Gmail.com', user_metadata: { full_name: 'Jamie Doe', provider: 'google' } };
+    const first = await sb(supabaseToken(jamie));
     assert.equal(first.status, 200, JSON.stringify(first.body));
-    assert.equal(first.body.needsUsername, true);
-    assert.equal(first.body.suggestion, '@jamie_doe');
-    assert.ok(!first.body.token, 'no account until a username is picked');
+    assert.deepEqual([first.body.needsUsername, first.body.suggestion, first.body.token], [true, '@jamie_doe', undefined]);
     const st = first.body.signupToken as string;
     assert.deepEqual((await call('POST', `${A2}/username-check`, { signupToken: st, username: 'pw_user' })).body, { available: false, error: 'That username is taken.' });
     assert.equal((await call('POST', `${A2}/username-check`, { signupToken: st, username: 'bad name!' })).body.available, false);
@@ -840,30 +828,22 @@ try {
     assert.equal((await call('POST', `${A2}/complete`, { signupToken: st, username: 'PW_user' })).status, 409);
     const made = await call('POST', `${A2}/complete`, { signupToken: st, username: 'jamie_d' });
     assert.equal(made.status, 201, JSON.stringify(made.body));
-    assert.deepEqual([made.body.user.username, made.body.user.hasPassword, made.body.user.hasGoogle, made.body.user.onboarded], ['@jamie_d', false, true, false]);
+    assert.deepEqual([made.body.user.username, made.body.user.hasPassword, made.body.user.onboarded], ['@jamie_d', false, false]);
     assert.ok(!('email' in made.body.user), 'email is never sent back');
     const gT = made.body.token as string;
     assert.equal((await call('GET', `${A2}/me`, undefined, gT)).status, 200);
-    // Same token again (double tap / second tab): signs in to the same account, no duplicate.
     const again = await call('POST', `${A2}/complete`, { signupToken: st, username: 'jamie_other' });
-    assert.equal(again.body.user.username, '@jamie_d');
-    ok('Continue with Google (new user): verified token → pick a username (live check) → signed in, no password, no email shown');
+    assert.equal(again.body.user.username, '@jamie_d', 'finishing twice signs into the same account');
+    ok('Continue with Google (new user): Supabase sign-in checked with Supabase → pick a username (live check) → signed in, no password');
 
-    // Returning Google user: straight in, from the iOS client id too.
-    const back = await call('POST', `${A2}/google`, { idToken: googleIdToken({ sub: 'g-111', aud: 'ios-client.apps.googleusercontent.com' }) });
-    assert.equal(back.status, 200);
+    const back = await sb(supabaseToken(jamie));
     assert.ok(back.body.token && !back.body.needsUsername);
     assert.equal(back.body.user.username, '@jamie_d');
-    // Bad tokens.
-    const bad = async (claims: Record<string, unknown>, key?: any, kid?: string) =>
-      (await call('POST', `${A2}/google`, { idToken: googleIdToken({ sub: 'g-111', ...claims }, key, kid) })).status;
-    assert.equal(await bad({ aud: 'someone-elses-app' }), 401, 'wrong audience');
-    assert.equal(await bad({ iss: 'https://evil.example' }), 401, 'wrong issuer');
-    assert.equal(await bad({ exp: Math.floor(Date.now() / 1000) - 600 }), 401, 'expired');
-    assert.equal(await bad({}, otherKey.privateKey), 401, 'not signed by Google');
-    assert.equal(await bad({}, undefined, 'unknown-kid'), 401, 'unknown key');
-    assert.equal((await call('POST', `${A2}/google`, { idToken: 'not.a.jwt-at-all-really' })).status, 401);
-    ok('returning Google user signs straight in; wrong audience / issuer / expired / forged tokens refused');
+    assert.equal((await sb('not-a-token-supabase-knows')).status, 401);
+    sbDown = true;
+    assert.equal((await sb(supabaseToken(jamie))).status, 502);
+    sbDown = false;
+    ok('returning users sign straight in; tokens Supabase rejects are refused');
 
     // No password yet: password login can't work; adding one doesn't need a current password.
     assert.equal((await call('POST', `${A2}/login`, { username: 'jamie_d', password: 'anything at all' })).status, 401);
@@ -873,46 +853,19 @@ try {
     assert.equal(added.body.user.hasPassword, true);
     assert.equal((await call('POST', `${A2}/login`, { username: 'jamie_d', password: 'quiet harbor lights' })).status, 200);
     assert.equal((await call('POST', `${A2}/password`, { newPassword: 'another fresh phrase' }, gT)).status, 403, 'once set, changing needs the current one');
-    ok('Google accounts have no password until they add one (then username + password works too)');
+    ok('these accounts have no password until they add one (then username + password works too)');
 
-    // Use email instead.
-    assert.equal((await call('POST', `${A2}/email/start`, { email: 'not-an-email' })).status, 400);
-    assert.equal((await call('POST', `${A2}/email/start`, { email: ' Sam@Example.com ' })).status, 200);
-    const mail = sentEmails.get('sam@example.com')!;
-    const code = /(\d{6}) is your Movee code/.exec(mail.subject)![1];
-    assert.ok(mail.text.includes(code));
-    const wrongCode = code === '000000' ? '111111' : '000000';
-    assert.equal((await call('POST', `${A2}/email/verify`, { email: 'sam@example.com', code: wrongCode })).status, 401);
-    const v = await call('POST', `${A2}/email/verify`, { email: 'SAM@example.com', code });
-    assert.equal(v.status, 200, JSON.stringify(v.body));
+    // Email code: same Supabase user whether they come back by email or Google (Supabase links them).
+    const sam = { id: 'sb-sam', email: 'sam@example.com' };
+    const v = await sb(supabaseToken(sam));
     assert.deepEqual([v.body.needsUsername, v.body.suggestion], [true, '@sam']);
-    assert.equal((await call('POST', `${A2}/email/verify`, { email: 'sam@example.com', code })).status, 401, 'a code works once');
-    const sam = await call('POST', `${A2}/complete`, { signupToken: v.body.signupToken, username: 'sam' });
-    assert.equal(sam.status, 201);
-    assert.deepEqual([sam.body.user.hasPassword, sam.body.user.hasGoogle], [false, false]);
-    // Returning: new code, straight in.
-    await call('POST', `${A2}/email/start`, { email: 'sam@example.com' });
-    const code2 = /(\d{6})/.exec(sentEmails.get('sam@example.com')!.subject)![1];
-    const v2 = await call('POST', `${A2}/email/verify`, { email: 'sam@example.com', code: code2 });
-    assert.ok(v2.body.token && v2.body.user.username === '@sam');
-    // Five wrong guesses burn the code.
-    await call('POST', `${A2}/email/start`, { email: 'sam@example.com' });
-    const code3 = /(\d{6})/.exec(sentEmails.get('sam@example.com')!.subject)![1];
-    const other = code3 === '123456' ? '654321' : '123456';
-    for (let i = 0; i < 5; i++) await call('POST', `${A2}/email/verify`, { email: 'sam@example.com', code: other });
-    assert.equal((await call('POST', `${A2}/email/verify`, { email: 'sam@example.com', code: code3 })).status, 401, 'too many wrong tries');
-    brevoDown = true;
-    assert.equal((await call('POST', `${A2}/email/start`, { email: 'down@example.com' })).status, 502);
-    brevoDown = false;
-    ok('Use email instead: 6-digit code by email (Brevo) → pick a username; returning users go straight in; codes are single-use with 5 tries');
-
-    // Google with the same verified email as an email account → same account.
-    const linked = await call('POST', `${A2}/google`, { idToken: googleIdToken({ sub: 'g-222', email: 'sam@example.com', name: 'Sam' }) });
+    assert.equal((await call('POST', `${A2}/complete`, { signupToken: v.body.signupToken, username: 'sam' })).status, 201);
+    // A different Supabase user with the same confirmed email (e.g. another Supabase project) links.
+    const linked = await sb(supabaseToken({ id: 'sb-sam-2', email: 'SAM@example.com' }));
     assert.equal(linked.body.user?.username, '@sam', JSON.stringify(linked.body));
-    assert.equal(linked.body.user.hasGoogle, true);
-    const unverified = await call('POST', `${A2}/google`, { idToken: googleIdToken({ sub: 'g-333', email: 'jamie.doe@gmail.com', email_verified: false }) });
-    assert.equal(unverified.body.needsUsername, true, 'an unverified Google email never links to an account');
-    ok('Google with the same verified email as an email account signs into that account');
+    const unconfirmed = await sb(supabaseToken({ id: 'sb-sam-3', email: 'sam@example.com', email_confirmed_at: null }));
+    assert.equal(unconfirmed.body.needsUsername, true, 'an unconfirmed email never links to an account');
+    ok('email sign-in: new → pick a username; a confirmed email links to its account, an unconfirmed one never does');
   }
 
   // 21. Smart search (no AI): requests read as filters, answered from real data

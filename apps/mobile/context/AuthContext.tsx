@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, ReactNode, useCa
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ApiError, apiFetch, getToken, onUnauthorized, setToken } from '../services/api';
 import { clearPendingFeedback } from '../services/recs';
+import { dropSupabaseSession } from '../services/supabaseAuth';
 
 export type User = {
   id: string;
@@ -16,13 +17,12 @@ export type User = {
   hasRecoveryCode?: boolean;
   /** False for Google / email-code accounts until they add a password. */
   hasPassword?: boolean;
-  hasGoogle?: boolean;
 };
 
 type AuthResult = { success: boolean; error?: string };
 
 /** Proved who they are (Google or an emailed code) but has no account yet: pick a username next. */
-export type PendingSignup = { signupToken: string; suggestion: string; via: 'google' | 'email' };
+export type PendingSignup = { signupToken: string; suggestion: string };
 /** Signed in, or needs a username (`pendingSignup` is set and the app goes to /choose-username). */
 type IdentityResult = AuthResult & { needsUsername?: boolean };
 type IdentityResponse = { token: string; user: User } | { needsUsername: true; signupToken: string; suggestion: string };
@@ -46,11 +46,8 @@ export type AuthContextType = {
   /** Makes a new recovery code (the old one stops working) and shows it. */
   createRecoveryCode: (password: string) => Promise<AuthResult>;
   signOutOtherDevices: () => Promise<AuthResult>;
-  /** Continue with Google: a Google ID token from the sign-in popup. */
-  signInWithGoogle: (idToken: string) => Promise<IdentityResult>;
-  /** Use email instead: sends a 6-digit code. */
-  sendEmailCode: (email: string) => Promise<AuthResult>;
-  verifyEmailCode: (email: string, code: string) => Promise<IdentityResult>;
+  /** Google or an emailed code, via Supabase Auth: trades its access token for a Movee session. */
+  signInWithSupabase: (accessToken: string) => Promise<IdentityResult>;
   pendingSignup: PendingSignup | null;
   cancelPendingSignup: () => void;
   checkUsername: (username: string) => Promise<{ available: boolean; error?: string }>;
@@ -217,41 +214,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const [pendingSignup, setPendingSignup] = useState<PendingSignup | null>(null);
 
-  const handleIdentity = useCallback(async (r: IdentityResponse, via: PendingSignup['via']): Promise<IdentityResult> => {
-    if ('token' in r) {
-      setPendingSignup(null);
-      await startSession(r);
-      return { success: true };
+  const signInWithSupabase = useCallback(async (accessToken: string): Promise<IdentityResult> => {
+    try {
+      const r = await apiFetch<IdentityResponse>('/api/auth/supabase', { body: { accessToken }, auth: false });
+      if ('token' in r) {
+        setPendingSignup(null);
+        await startSession(r);
+        return { success: true };
+      }
+      setPendingSignup({ signupToken: r.signupToken, suggestion: r.suggestion });
+      return { success: true, needsUsername: true };
+    } catch (e) {
+      return { success: false, error: messageOf(e) };
+    } finally {
+      await dropSupabaseSession(); // Movee keeps you signed in from here
     }
-    setPendingSignup({ signupToken: r.signupToken, suggestion: r.suggestion, via });
-    return { success: true, needsUsername: true };
   }, [startSession]);
-
-  const signInWithGoogle = useCallback(async (idToken: string): Promise<IdentityResult> => {
-    try {
-      return await handleIdentity(await apiFetch<IdentityResponse>('/api/auth/google', { body: { idToken }, auth: false }), 'google');
-    } catch (e) {
-      return { success: false, error: messageOf(e) };
-    }
-  }, [handleIdentity]);
-
-  const sendEmailCode = useCallback(async (email: string): Promise<AuthResult> => {
-    try {
-      await apiFetch('/api/auth/email/start', { body: { email: email.trim() }, auth: false });
-      return { success: true };
-    } catch (e) {
-      return { success: false, error: messageOf(e) };
-    }
-  }, []);
-
-  const verifyEmailCode = useCallback(async (email: string, code: string): Promise<IdentityResult> => {
-    try {
-      const r = await apiFetch<IdentityResponse>('/api/auth/email/verify', { body: { email: email.trim(), code: code.trim() }, auth: false });
-      return await handleIdentity(r, 'email');
-    } catch (e) {
-      return { success: false, error: messageOf(e) };
-    }
-  }, [handleIdentity]);
 
   const checkUsername = useCallback(async (username: string) => {
     if (!pendingSignup) return { available: false, error: 'Start again with Google or email.' };
@@ -361,7 +339,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user, isLoading, login, signup, logout, markTutorialSeen, completeOnboarding, setPrivate,
       recoveryCode, dismissRecoveryCode: () => setRecoveryCode(null),
       recover, changePassword, createRecoveryCode, signOutOtherDevices,
-      signInWithGoogle, sendEmailCode, verifyEmailCode, pendingSignup,
+      signInWithSupabase, pendingSignup,
       cancelPendingSignup: () => setPendingSignup(null), checkUsername, completeSignup,
     }}>
       {children}

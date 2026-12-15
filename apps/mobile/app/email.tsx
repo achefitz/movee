@@ -8,12 +8,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/AuthContext';
+import { sendEmailCode, verifyEmailCode } from '@/services/supabaseAuth';
 import Colors from '@/constants/colors';
 
 /** Use email instead: email → 6-digit code → (new people) pick a username. */
 export default function EmailScreen() {
   const insets = useSafeAreaInsets();
-  const { sendEmailCode, verifyEmailCode } = useAuth();
+  const { signInWithSupabase } = useAuth();
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -27,9 +28,13 @@ export default function EmailScreen() {
     const e = email.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return setError('Enter a valid email address.');
     setLoading(true);
-    const r = await sendEmailCode(e);
+    try {
+      await sendEmailCode(e);
+    } catch (err) {
+      setLoading(false);
+      return setError((err as Error).message || "Couldn't send the code.");
+    }
     setLoading(false);
-    if (!r.success) return setError(r.error ?? "Couldn't send the code.");
     if (sentTo) setNote('Sent a new code.');
     setSentTo(e);
     setCode('');
@@ -40,7 +45,12 @@ export default function EmailScreen() {
     setError('');
     if (!/^\d{6}$/.test(value)) return setError('Enter the 6-digit code from the email.');
     setLoading(true);
-    const r = await verifyEmailCode(sentTo, value);
+    let r: { success: boolean; error?: string; needsUsername?: boolean };
+    try {
+      r = await signInWithSupabase(await verifyEmailCode(sentTo, value));
+    } catch (err) {
+      r = { success: false, error: (err as Error).message };
+    }
     setLoading(false);
     if (!r.success) return setError(r.error ?? 'That code didn\'t work.');
     if (r.needsUsername) router.replace('/choose-username');
@@ -95,7 +105,10 @@ export default function EmailScreen() {
           ) : (
             <>
               <Text style={styles.title}>Check your email</Text>
-              <Text style={styles.sub}>Enter the code we sent to <Text style={styles.strong}>{sentTo}</Text>.</Text>
+              <Text style={styles.sub}>
+                Enter the 6-digit code we sent to <Text style={styles.strong}>{sentTo}</Text>, or tap the link in
+                the email. It can take a minute; check spam too.
+              </Text>
               <TextInput
                 style={styles.codeInput}
                 placeholder="000000"

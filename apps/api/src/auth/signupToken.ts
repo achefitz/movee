@@ -1,16 +1,14 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 /**
- * A short-lived, signed note that says "this person proved they own this Google account / email";
+ * A short-lived, signed note that says "this person signed in with Supabase (Google or an emailed code)";
  * the app hands it back with the username they pick. Nothing is stored until then.
  *
  * AUTH_SECRET signs it; without one a random per-process secret is used (a restart in the middle
  * of picking a username just means tapping Google again).
  */
 
-export type SignupClaim =
-  | { kind: 'google'; sub: string; email: string | null; name: string | null }
-  | { kind: 'email'; email: string };
+export type SignupClaim = { kind: 'supabase'; id: string; email: string | null };
 
 const TTL_MS = 30 * 60_000;
 const secret = process.env.AUTH_SECRET || randomBytes(32).toString('hex');

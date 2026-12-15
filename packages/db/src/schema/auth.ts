@@ -6,9 +6,11 @@ export const users = pgTable("users", {
   usernameLower: text("username_lower").notNull().unique(), // uniqueness is case-insensitive
   /** scrypt hash; null for accounts that sign in with Google or an emailed code only. */
   passwordHash: text("password_hash"),
-  /** Google account id (the ID token's `sub`), for "Continue with Google". */
+  /** Supabase Auth user id: "Continue with Google" / emailed code sign-in (like PlusOne). */
+  supabaseId: text("supabase_id"),
+  /** Unused (an earlier direct Google sign-in, never switched on); kept so db:push doesn't drop a column. */
   googleSub: text("google_sub"),
-  /** Lowercased, verified email (from Google or an emailed code). Never shown to other users. */
+  /** Lowercased, verified email (from Supabase sign-in). Never shown to anyone, not even the owner's app. */
   email: text("email"),
   /** scrypt hash of the one-time recovery code (no email on accounts); null = none set. */
   recoveryCodeHash: text("recovery_code_hash"),
@@ -23,6 +25,7 @@ export const users = pgTable("users", {
 }, (t) => [
   // Unique indexes, not unique constraints: drizzle-kit push asks (interactively) before adding a
   // constraint to a non-empty table, which would stall Render's build. NULLs don't collide.
+  uniqueIndex("users_supabase_id_idx").on(t.supabaseId),
   uniqueIndex("users_google_sub_idx").on(t.googleSub),
   uniqueIndex("users_email_idx").on(t.email),
 ]);

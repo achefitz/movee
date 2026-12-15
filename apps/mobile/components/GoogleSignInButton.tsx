@@ -1,68 +1,10 @@
-import React, { useEffect, useRef } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import * as Google from 'expo-auth-session/providers/google';
+import React from 'react';
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-/**
- * "Continue with Google". Gets a Google ID token (popup on web, system browser sheet on phones)
- * and hands it to `onIdToken`; the server checks it.
- *
- * Client ids (Google Cloud → APIs & Services → Credentials):
- *   EXPO_PUBLIC_GOOGLE_CLIENT_ID          web (the website and `expo start --web`)
- *   EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID      iOS app (needs a development/production build, not Expo Go)
- *   EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID  Android app (same)
- * Without the id for this platform the button still shows, and says it isn't set up yet.
- */
-
-const WEB_ID = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
-const IOS_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
-const ANDROID_ID = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID;
-const configured = !!Platform.select({ web: WEB_ID, ios: IOS_ID, android: ANDROID_ID });
-
-type Props = {
-  onIdToken: (idToken: string) => void;
-  onError: (message: string) => void;
-  busy?: boolean;
-};
-
-export function GoogleSignInButton(props: Props) {
-  if (!configured) {
-    return (
-      <Button
-        busy={false}
-        onPress={() => props.onError("Google sign-in isn't set up yet. Use another way below for now.")}
-      />
-    );
-  }
-  return <ConfiguredButton {...props} />;
-}
-
-function ConfiguredButton({ onIdToken, onError, busy }: Props) {
-  const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
-    webClientId: WEB_ID,
-    iosClientId: IOS_ID,
-    androidClientId: ANDROID_ID,
-    selectAccount: true,
-    // The popup comes back to /login, where the root layout closes it (maybeCompleteAuthSession).
-    ...(Platform.OS === 'web' && typeof window !== 'undefined' ? { redirectUri: `${window.location.origin}/login` } : {}),
-  });
-
-  // Hand each result over once.
-  const handled = useRef<unknown>(null);
-  useEffect(() => {
-    if (!response || handled.current === response) return;
-    handled.current = response;
-    if (response.type === 'success') {
-      const token = response.params.id_token || response.authentication?.idToken;
-      if (token) onIdToken(token);
-      else onError("Google didn't send back a sign-in. Try again.");
-    } else if (response.type === 'error') {
-      onError(response.error?.message || "Google sign-in didn't work. Try again.");
-    }
-    // 'cancel' / 'dismiss': they closed the window, nothing to say.
-  }, [response, onIdToken, onError]);
-
-  return <Button busy={!!busy} disabled={!request} onPress={() => { promptAsync().catch(() => onError("Couldn't open Google sign-in.")); }} />;
+/** The big white "Continue with Google" button (sign-in itself is in services/supabaseAuth.ts). */
+export function GoogleSignInButton({ onPress, busy }: { onPress: () => void; busy?: boolean }) {
+  return <Button onPress={onPress} busy={!!busy} />;
 }
 
 function Button({ onPress, busy, disabled }: { onPress: () => void; busy: boolean; disabled?: boolean }) {

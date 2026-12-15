@@ -26,7 +26,7 @@ export function AccountSecurity() {
   const rows: Row[] = noPassword ? [
     {
       icon: 'key-outline', title: 'Add a password',
-      sub: `You sign in with ${user?.hasGoogle ? 'Google' : 'an emailed code'}. A password lets you also log in with your username.`,
+      sub: 'You sign in with Google or email. A password lets you also log in with your username.',
       onPress: () => setSheet('add'),
     },
     { icon: 'phone-portrait-outline', title: 'Sign out of other devices', sub: 'Everywhere except this one', onPress: signOutOthers },

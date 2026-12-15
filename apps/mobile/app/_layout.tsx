@@ -7,7 +7,6 @@ import {
 } from "@expo-google-fonts/inter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter, useSegments } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
 import { View } from "react-native";
@@ -27,10 +26,6 @@ const queryClient = new QueryClient();
 
 // Screens for signed-out people.
 const AUTH_SCREENS = new Set(['login', 'password-login', 'email', 'choose-username', 'signup', 'recover']);
-
-// Google sign-in on web opens a popup that comes back to /login: this hands the result to the
-// opener and closes the popup. Runs before anything renders so the redirect can't drop it.
-WebBrowser.maybeCompleteAuthSession();
 
 function AuthGate({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useAuth();
