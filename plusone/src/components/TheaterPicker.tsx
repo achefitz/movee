@@ -66,10 +66,10 @@ export function TheaterPicker({ onPicked }: { onPicked?: (theaterId: string | nu
   const chosen = nearby.data?.find((n) => n.theater.id === place.theaterId) ?? null;
   const where = place.zip ? `near ${place.zip}` : 'in Manhattan';
   const picked = place.chains ? CHAINS.filter((c) => place.chains!.includes(c.id)) : [];
-  const title = chosen ? chosen.theater.name : `${picked.length === 1 ? picked[0].name : 'All'} theaters ${where}`;
+  const title = chosen ? chosen.theater.name : `${picked.length === 1 ? `${picked[0].name} theaters` : 'Theaters'} near me`;
   const chainText = picked.length ? picked.map((c) => c.name.split(' ')[0]).join(', ') : 'Every chain';
   const detail = chosen ? `${chosen.miles !== null ? `${miles(chosen.miles)} · ` : ''}${chosen.starred ? 'Starred' : where}`
-    : place.zip ? `${picked.length > 1 ? `${chainText} · ` : ''}${nearby.data?.length ?? 10} theaters` : 'Tap to enter your ZIP';
+    : place.zip ? `${picked.length > 1 ? `${chainText} · ` : ''}${nearby.data?.length ?? 10} theaters ${where}` : 'Tap to enter your ZIP';
 
   // All, or any mix of chains. From All, tapping a chain shows just that one; tapping more adds them;
   // tapping the last one off goes back to All.

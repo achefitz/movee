@@ -28,7 +28,7 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   // Every chain by default; pick Regal and only Regals are listed, add AMC for both, back to All.
   await p.getByRole('button', { name: /^Regal Times Square,/ }).waitFor();
   await p.getByRole('button', { name: 'Regal theaters', exact: true }).click();
-  await p.getByRole('button', { name: /^Theater: Regal theaters near 10023/ }).waitFor();
+  await p.getByRole('button', { name: /^Theater: Regal theaters near me/ }).waitFor();
   await p.getByRole('button', { name: /^AMC Lincoln Square 13,/ }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => { throw new Error('Regal only should hide AMCs'); });
   await p.getByRole('button', { name: /^Regal Union Square,/ }).waitFor();
   await shot('1a1-regal');
@@ -36,7 +36,7 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await p.getByRole('button', { name: /^AMC Lincoln Square 13,/ }).waitFor();
   await p.getByRole('button', { name: /^Alamo Drafthouse/ }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => { throw new Error('AMC + Regal should hide Alamo'); });
   await p.getByRole('button', { name: 'All theaters', exact: true }).click();
-  await p.getByRole('button', { name: /^Theater: All theaters near 10023/ }).waitFor();
+  await p.getByRole('button', { name: /^Theater: Theaters near me/ }).waitFor();
   await shot('1a-nearby');
   // Star a theater: it's saved on the device and listed first.
   await p.getByRole('button', { name: 'Star AMC 84th Street 6' }).click();
