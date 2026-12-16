@@ -116,14 +116,15 @@ plusone/
 ├─ src/
 │  ├─ app/                       Expo Router: every file is a screen
 │  │  ├─ _layout.tsx             fonts, providers, root stack
-│  │  ├─ (tabs)/_layout.tsx      Chats · My Groups · Movies · Friends · Profile (badges; opens on Movies)
-│  │  ├─ (tabs)/index.tsx        Movies (home)
+│  │  ├─ (tabs)/_layout.tsx      Movies · My Groups · Chats · Friends · Profile (badges; opens on Movies)
+│  │  ├─ (tabs)/(home)/          Movies tab's own stack, so the tab bar stays on the movie page
+│  │  │  ├─ index.tsx            Movies (home)
+│  │  │  └─ movie/[id].tsx       Movie: film bar locks at the top on scroll, days, theaters (☆ to star)
 │  │  ├─ (tabs)/groups.tsx
 │  │  ├─ (tabs)/chats.tsx        one-on-one chats with friends
 │  │  ├─ (tabs)/friends.tsx
 │  │  ├─ chat/dm/[id].tsx         a chat with a friend (components/ChatView.tsx)
 │  │  ├─ (tabs)/profile.tsx
-│  │  ├─ movie/[id].tsx          Movie detail: days, groups going that day
 │  │  ├─ showtime/[id].tsx       Groups for one showtime
 │  │  ├─ group/[id].tsx          Group page, seats, chat, block/report/leave
 │  │  ├─ group/new.tsx           Start a group: theater, day, typed time (?movieId=&day=)
@@ -177,3 +178,13 @@ plusone/
   installed.
 * **One group per showtime per person.** `create_group` and `join_group` refuse a
   second group for the same showtime.
+
+## Listing days and starred theaters
+
+- **Late shows**: a show before 4am belongs to the previous night (as AMC lists it). `lib/time.ts`:
+  `showDayKey()` is the day key of the time minus 4 hours, `dayRange()` runs 4am to 4am,
+  `showWallTime()` puts a typed 1:30am on the next calendar date, and `whenLabel()` says
+  "Tonight 1:30am" / "Fri night 1:30am". Tests: `npm run test:time`.
+- **Starred theaters** are saved on the device (`lib/theaterPref.ts`, key `plusone.starred`).
+  `useMyTheaters()` lists them first, then the rest of the 10 nearest; a starred theater stays
+  even when it isn't among the nearest.

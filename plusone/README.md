@@ -66,8 +66,8 @@ To use Supabase, copy `.env.example` to `.env` and fill in the project URL and a
 
 | Route | Screen |
 |---|---|
-| `(tabs)/index` | Movies: pick your AMC (remembered) or all, the films playing there, groups forming tonight |
-| `movie/[id]` | Movie detail: day picker, that day's AMC showtimes by theater (yours first); tap a time for its groups, start one, or buy on AMC; groups going that day |
+| `(tabs)/(home)/index` | Movies: pick your AMC (remembered) or all, star favorites (listed first), the films playing there, groups forming tonight |
+| `(tabs)/(home)/movie/[id]` | Movie detail (tab bar stays; the film's bar locks at the top as you scroll): day picker (shows before 4am count as the night before), that day's AMC showtimes by theater (yours first); tap a time for its groups, start one, or buy on AMC; groups going that day |
 | `showtime/[id]` | Groups for one showtime (start button prefills theater and time) |
 | `group/[id]` | Group page: join or request, buy on AMC, seats, realtime chat, invite friends, make private/public (host), approve requests, block, report, leave |
 | `group/new` | Start a group: from a tapped showtime the film, theater and time come as a summary (Change to pick another); otherwise AMC theater, day, a real showtime (or type one). Then size (a 2–8 slider), private (friends) or public, open or approval, note |

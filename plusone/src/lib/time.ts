@@ -30,6 +30,18 @@ export const dayKey = (d: Date | string, tz?: string) => fmt(tz).day.format(new 
 /** @deprecated name kept for older call sites; same as dayKey. */
 export const nyDayKey = dayKey;
 
+/**
+ * Showtimes before 4am belong to the night before, like AMC's listings: a 2:00am show on Saturday
+ * is Friday's late show. `showDayKey` is the day a showtime (or "now") is listed under.
+ */
+export const LATE_NIGHT_END_H = 4;
+const LATE_MS = LATE_NIGHT_END_H * 3_600_000;
+export const showDayKey = (d: Date | string, tz?: string) => dayKey(new Date(new Date(d).getTime() - LATE_MS), tz);
+/** A showtime in the small hours (shown under the day before). */
+export const isLateShow = (iso: string, tz?: string) => fmtHour(iso, tz) < LATE_NIGHT_END_H;
+const fmtHour = (iso: string, tz?: string) =>
+  Number(fmt(tz).wall.formatToParts(new Date(iso)).find((p) => p.type === 'hour')?.value) % 24;
+
 /** "7:15pm" in `tz`. */
 export const showTime = (iso: string, tz?: string) => fmt(tz).time.format(new Date(iso)).replace(' ', '').toLowerCase();
 
@@ -42,11 +54,11 @@ export function zoneSuffix(iso: string, tz?: string | null) {
 
 export type Day = { key: string; label: string; date: string };
 
-/** Today plus the next `count - 1` days: Today, Tomorrow, Fri… */
+/** Today plus the next `count - 1` days: Today, Tomorrow, Fri… ("Today" stays the evening before until 4am.) */
 export function upcomingDays(count = 5, now = new Date(), tz?: string): Day[] {
   const out: Day[] = [];
   const f = fmt(tz);
-  const [y, m, dd] = dayKey(now, tz).split('-').map(Number);
+  const [y, m, dd] = showDayKey(now, tz).split('-').map(Number);
   for (let i = 0; i < count; i++) {
     // 20:00 UTC is mid-day in every US time zone, so stepping by calendar day never skips one.
     const d = new Date(Date.UTC(y, m - 1, dd + i, 20));
@@ -59,12 +71,17 @@ export function upcomingDays(count = 5, now = new Date(), tz?: string): Day[] {
   return out;
 }
 
-/** "Today 7:15pm", "Tomorrow 4:30pm", "Fri 9:45pm" (and "CST" when the theater is in another time zone). */
+/**
+ * "Today 7:15pm", "Tomorrow 4:30pm", "Fri 9:45pm" (and "CST" when the theater is in another time zone).
+ * Late shows read as the night they belong to: "Tonight 1:30am", "Fri night 2:00am".
+ */
 export function whenLabel(iso: string, now = new Date(), tz?: string | null) {
   const z = tz ?? undefined;
-  const key = dayKey(iso, z);
+  const key = showDayKey(iso, z);
   const day = upcomingDays(7, now, z).find((d) => d.key === key);
-  return `${day ? day.label : fmt(z).monthDay.format(new Date(iso))} ${showTime(iso, z)}${zoneSuffix(iso, tz)}`;
+  const name = day ? day.label : fmt(z).monthDay.format(new Date(new Date(iso).getTime() - LATE_MS));
+  const label = !isLateShow(iso, z) ? name : name === 'Today' ? 'Tonight' : `${name} night`;
+  return `${label} ${showTime(iso, z)}${zoneSuffix(iso, tz)}`;
 }
 
 export const runtime = (min: number | null) => (min ? `${Math.floor(min / 60)} hr ${min % 60} min` : '');
@@ -85,11 +102,20 @@ export function wallTime(key: string, h: number, m: number, tz?: string) {
 /** @deprecated same as wallTime. */
 export const nyWallTime = wallTime;
 
-/** [start, end) of a day in `tz` as ISO strings, for range queries. */
-export function dayRange(key: string, tz?: string): [string, string] {
+/** The day after `key` ("2026-12-31" → "2027-01-01"). */
+export function nextDayKey(key: string, tz?: string) {
   const [y, mo, d] = key.split('-').map(Number);
-  const next = new Date(Date.UTC(y, mo - 1, d + 1, 20));
-  return [wallTime(key, 0, 0, tz).toISOString(), wallTime(dayKey(next, tz), 0, 0, tz).toISOString()];
+  return dayKey(new Date(Date.UTC(y, mo - 1, d + 1, 20)), tz);
+}
+
+/** [start, end) of a listing day in `tz` (4am to 4am, see showDayKey) as ISO strings, for range queries. */
+export function dayRange(key: string, tz?: string): [string, string] {
+  return [wallTime(key, LATE_NIGHT_END_H, 0, tz).toISOString(), wallTime(nextDayKey(key, tz), LATE_NIGHT_END_H, 0, tz).toISOString()];
+}
+
+/** The instant of h:m on a listing day: before 4am means the early hours after it (a late show). */
+export function showWallTime(key: string, h: number, m: number, tz?: string) {
+  return wallTime(h < LATE_NIGHT_END_H ? nextDayKey(key, tz) : key, h, m, tz);
 }
 export const nyDayRange = dayRange;
 

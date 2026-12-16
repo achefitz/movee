@@ -26,6 +26,10 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await p.getByRole('button', { name: 'Find AMCs' }).click();
   await p.getByText('AMCs near 10023').filter({ visible: true }).first().waitFor();
   await shot('1a-nearby');
+  // Star a theater: it's saved on the device and listed first.
+  await p.getByRole('button', { name: 'Star AMC 84th Street 6' }).click();
+  await p.getByRole('button', { name: 'Unstar AMC 84th Street 6' }).waitFor();
+  await shot('1a2-starred');
   await p.getByRole('button', { name: /^AMC Lincoln Square 13,/ }).click();
   await p.getByText('Playing here').filter({ visible: true }).first().waitFor();
   await shot('1b-theater');
@@ -48,6 +52,11 @@ require('fs').mkdirSync(S + '/shots', { recursive: true });
   await p.getByRole('button', { name: title, exact: true }).first().click();
   await p.getByText('Going today').filter({ visible: true }).first().waitFor();
   await shot('2-movie');
+  // The tab bar stays on the movie page; scrolling locks the film's bar at the top.
+  if (!(await p.getByRole('tab', { name: /Movies/ }).filter({ visible: true }).count())) throw new Error('tab bar should stay on the movie page');
+  await p.mouse.move(200, 500); await p.mouse.wheel(0, 900); await p.waitForTimeout(400);
+  await shot('2b-movie-scrolled');
+  await p.mouse.wheel(0, -2000); await p.waitForTimeout(300);
   // Premium formats get their own section, before Standard.
   await p.getByText('Standard', { exact: true }).filter({ visible: true }).first().waitFor();
   // A group going today, listed by time and theater.

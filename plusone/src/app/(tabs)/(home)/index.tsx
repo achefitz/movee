@@ -1,26 +1,26 @@
 import { useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
-import { PosterTile } from '../../components/art';
-import { GroupCard } from '../../components/GroupCard';
-import { MovieResults, MovieSearchBox, searchMovies } from '../../components/MovieSearch';
-import { Screen } from '../../components/Screen';
-import { TheaterPicker } from '../../components/TheaterPicker';
-import { ErrorView, H1, H2, Loading, Note, Sub } from '../../components/ui';
-import { backend } from '../../data';
-import { usingTmdb } from '../../data/mockBackend';
-import { useGroups, useMovies, useNearbyTheaters, useShowtimes } from '../../data/hooks';
-import { space } from '../../lib/theme';
-import { useTheaterPref } from '../../lib/theaterPref';
-import { dayKey } from '../../lib/time';
+import { PosterTile } from '../../../components/art';
+import { GroupCard } from '../../../components/GroupCard';
+import { MovieResults, MovieSearchBox, searchMovies } from '../../../components/MovieSearch';
+import { Screen } from '../../../components/Screen';
+import { TheaterPicker } from '../../../components/TheaterPicker';
+import { ErrorView, H1, H2, Loading, Note, Sub } from '../../../components/ui';
+import { backend } from '../../../data';
+import { usingTmdb } from '../../../data/mockBackend';
+import { useGroups, useMovies, useMyTheaters, useShowtimes } from '../../../data/hooks';
+import { space } from '../../../lib/theme';
+import { useTheaterPref } from '../../../lib/theaterPref';
+import { showDayKey } from '../../../lib/time';
 
 /** Home: your ZIP and the 10 nearest AMCs (pick one, or all), the films playing there, then tonight's open groups. */
 export default function MoviesScreen() {
   const [theaterId] = useTheaterPref();
-  const nearby = useNearbyTheaters();
+  const nearby = useMyTheaters(); // starred + the 10 nearest
   const nearIds = (nearby.data ?? []).map((n) => n.theater.id);
   const theater = nearby.data?.find((n) => n.theater.id === theaterId)?.theater ?? null;
-  const tonight = useGroups({ dayKey: dayKey(new Date()), excludeMine: true });
+  const tonight = useGroups({ dayKey: showDayKey(new Date()), excludeMine: true });
   const upcoming = useGroups({});
   const movies = useMovies();
   // A theater picked for the first time gets its showtimes fetched now; poll for up to 3 minutes.

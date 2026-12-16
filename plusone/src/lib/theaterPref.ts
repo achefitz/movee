@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 import { setHomeTz } from './time';
+import type { Theater } from './types';
 
 // Where you go to the movies, kept on the device and shared by every screen: the ZIP you entered,
 // the AMC theater you picked from the 10 nearest (null = all of them), and that area's time zone.
@@ -52,4 +53,28 @@ export function usePlace(): Place {
 
 export function useTheaterPref(): [string | null, (id: string | null) => void] {
   return [usePlace().theaterId, setTheaterPref];
+}
+
+// ───────── Starred theaters ─────────
+// Theaters you like, kept on this device. They're listed first, and stay in your list even if you
+// change ZIP and they're no longer among the 10 nearest.
+const STAR_KEY = 'plusone.starred';
+let starred: Theater[] = [];
+let starsLoaded = false;
+const starListeners = new Set<() => void>();
+
+AsyncStorage.getItem(STAR_KEY).then((v) => {
+  if (starsLoaded || !v) return;
+  try { starred = JSON.parse(v) as Theater[]; starListeners.forEach((f) => f()); } catch { /* ignore a bad value */ }
+}).catch(() => {});
+
+export function toggleStar(t: Theater) {
+  starsLoaded = true;
+  starred = starred.some((x) => x.id === t.id) ? starred.filter((x) => x.id !== t.id) : [...starred, t];
+  starListeners.forEach((f) => f());
+  AsyncStorage.setItem(STAR_KEY, JSON.stringify(starred)).catch(() => {});
+}
+
+export function useStarred(): Theater[] {
+  return useSyncExternalStore((f) => { starListeners.add(f); return () => starListeners.delete(f); }, () => starred, () => starred);
 }

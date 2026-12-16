@@ -8,10 +8,10 @@ import { SizeSlider } from '../../components/SizeSlider';
 import { BackButton, Button, ErrorView, Field, H1, Loading, Note, Seg, Sub } from '../../components/ui';
 import { friendlyError } from '../../data';
 import { openAmc } from '../../lib/amc';
-import { useCreateGroup, useMovies, useNearbyTheaters, useShowtimes, useTheaters } from '../../data/hooks';
+import { useCreateGroup, useMovies, useMyTheaters, useShowtimes, useTheaters } from '../../data/hooks';
 import { formatSections } from '../../lib/formats';
 import { color, font } from '../../lib/theme';
-import { dayKey, parseShowTime, showTime, upcomingDays, wallTime, whenLabel } from '../../lib/time';
+import { parseShowTime, showDayKey, showTime, showWallTime, upcomingDays, whenLabel } from '../../lib/time';
 import type { JoinMode, Visibility } from '../../lib/types';
 
 /**
@@ -22,7 +22,7 @@ import type { JoinMode, Visibility } from '../../lib/types';
 export default function NewGroupScreen() {
   const params = useLocalSearchParams<{ movieId: string; day?: string; theaterId?: string; time?: string }>();
   const movie = useMovies().data?.find((m) => m.id === params.movieId);
-  const nearby = useNearbyTheaters();
+  const nearby = useMyTheaters();
   // A showtime you tapped can be at a theater outside your nearest 10 (opened from a shared link).
   const all = useTheaters();
   const prefilled = !!(params.theaterId && params.day && params.time);
@@ -50,13 +50,13 @@ export default function NewGroupScreen() {
   const tz = theater?.tz;
   const hm = parseShowTime(time);
   // The time typed is the theater's local time.
-  const startsAt = hm ? wallTime(day, hm[0], hm[1], tz) : null;
+  const startsAt = hm ? showWallTime(day, hm[0], hm[1], tz) : null;
   const past = !!startsAt && startsAt.getTime() < Date.now() + 5 * 60_000;
   const ready = !!theater && !!startsAt && !past;
 
   // AMC's listed times for the chosen day, per theater (empty until the sync has run).
   const tzOf = (id: string) => theaters.data!.find((t) => t.id === id)?.tz;
-  const onDay = (times.data ?? []).filter((t) => dayKey(t.startsAt, tzOf(t.theaterId)) === day);
+  const onDay = (times.data ?? []).filter((t) => showDayKey(t.startsAt, tzOf(t.theaterId)) === day);
   const countAt = (id: string) => onDay.filter((t) => t.theaterId === id).length;
   const listed = theater ? onDay.filter((t) => t.theaterId === theater.id) : [];
   const picked = startsAt?.toISOString();
@@ -106,7 +106,7 @@ export default function NewGroupScreen() {
               <View style={[s.radio, on && s.radioOn]} />
               <View style={{ flex: 1 }}>
                 <Text style={s.thName}>{t.name}</Text>
-                <Text style={s.thSub}>{t.neighborhood}{nearby.data!.find((n) => n.theater.id === t.id) ? ` · ${nearby.data!.find((n) => n.theater.id === t.id)!.miles.toFixed(1)} mi` : ''}{countAt(t.id) ? ` · ${countAt(t.id)} ${countAt(t.id) === 1 ? 'time' : 'times'}` : ''}</Text>
+                <Text style={s.thSub}>{t.neighborhood}{nearby.data!.find((n) => n.theater.id === t.id)?.miles != null ? ` · ${nearby.data!.find((n) => n.theater.id === t.id)!.miles!.toFixed(1)} mi` : ''}{countAt(t.id) ? ` · ${countAt(t.id)} ${countAt(t.id) === 1 ? 'time' : 'times'}` : ''}</Text>
               </View>
             </Pressable>
           );

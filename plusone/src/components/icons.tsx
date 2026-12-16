@@ -35,6 +35,13 @@ export const TabIcon = ({ name, size = 22, color }: P & { name: TabIconName }) =
   </Svg>
 );
 
+/** Star: filled when on (a theater you starred). */
+export const Star = ({ size = 20, color = C.mute, filled }: P & { filled?: boolean }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? color : 'none'} stroke={color} strokeWidth={1.8} strokeLinejoin="round">
+    <Path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.8l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" />
+  </Svg>
+);
+
 /** Person with a plus: add friends. */
 export const AddPerson = ({ size = 24, color = C.ink }: P) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">

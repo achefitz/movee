@@ -25,8 +25,8 @@ const icon = (name: TabIconName, count = 0) => ({ color: c }: { color: ColorValu
     )}
   </View>
 );
-// Movies sits in the middle of the bar but is still where the app opens.
-export const unstable_settings = { initialRouteName: 'index' };
+// The app opens on Movies.
+export const unstable_settings = { initialRouteName: '(home)' };
 
 const label = (title: string, count: number) => (count ? `${title}, ${count} new` : title);
 
@@ -58,9 +58,9 @@ export default function TabsLayout() {
         tabBarLabelStyle: { fontFamily: font.regular, fontSize: 11 },
       }}
     >
-      <Tabs.Screen name="chats" options={{ title: 'Chats', tabBarIcon: icon('chats', unreadChats), tabBarAccessibilityLabel: label('Chats', unreadChats) }} />
+      <Tabs.Screen name="(home)" options={{ title: 'Movies', tabBarIcon: icon('movies') }} />
       <Tabs.Screen name="groups" options={{ title: 'My Groups', tabBarIcon: icon('groups', groupNews), tabBarAccessibilityLabel: label('My Groups', groupNews) }} />
-      <Tabs.Screen name="index" options={{ title: 'Movies', tabBarIcon: icon('movies') }} />
+      <Tabs.Screen name="chats" options={{ title: 'Chats', tabBarIcon: icon('chats', unreadChats), tabBarAccessibilityLabel: label('Chats', unreadChats) }} />
       <Tabs.Screen name="friends" options={{ title: 'Friends', tabBarIcon: icon('friends', friendRequests), tabBarAccessibilityLabel: label('Friends', friendRequests) }} />
       <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: icon('profile') }} />
     </Tabs>

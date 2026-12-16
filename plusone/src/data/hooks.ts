@@ -1,9 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { backend } from './index';
 import type { GroupFilter, ShowtimeFilter } from './backend';
-import type { NewGroupInput, ReportReason, Visibility } from '../lib/types';
-import { DEFAULT_ZIP, setPlaceTz, usePlace } from '../lib/theaterPref';
+import type { NewGroupInput, ReportReason, Theater, Visibility } from '../lib/types';
+import { DEFAULT_ZIP, setPlaceTz, usePlace, useStarred } from '../lib/theaterPref';
 
 export const qk = {
   movies: ['movies'] as const,
@@ -46,6 +46,21 @@ export function useNearbyTheaters() {
   const tz = q.data?.[0]?.theater.tz;
   useEffect(() => { if (tz) setPlaceTz(tz); }, [tz]);
   return q;
+}
+/** A theater in your list: one of the 10 nearest (with its distance) or one you starred elsewhere. */
+export type MyTheater = { theater: Theater; miles: number | null; starred: boolean };
+/** Your theaters: starred first, then the rest of the 10 nearest, closest first. */
+export function useMyTheaters() {
+  const q = useNearbyTheaters();
+  const stars = useStarred();
+  const data = useMemo((): MyTheater[] | undefined => {
+    if (!q.data) return undefined;
+    const ids = new Set(stars.map((t) => t.id));
+    const near = q.data.map((n) => ({ theater: n.theater, miles: n.miles, starred: ids.has(n.theater.id) }));
+    const far = stars.filter((t) => !near.some((n) => n.theater.id === t.id)).map((t) => ({ theater: t, miles: null, starred: true }));
+    return [...near.filter((n) => n.starred), ...far, ...near.filter((n) => !n.starred)];
+  }, [q.data, stars]);
+  return { data, isPending: q.isPending, isError: q.isError, refetch: q.refetch };
 }
 /** Exact username lookup for adding friends; only runs for something that could be a username. */
 export const useFindUser = (username: string) =>

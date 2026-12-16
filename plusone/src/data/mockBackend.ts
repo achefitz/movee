@@ -5,7 +5,7 @@ import type {
   ChatThread, FriendState, Group, Me, MemberStatus, Message, Movie, NearbyTheater, NewGroupInput, Person, Showtime, ShowtimeDetail, Theater,
 } from '../lib/types';
 import { hasAccount, normalizeUsername, USERNAME_RE } from '../lib/types';
-import { dayKey, upcomingDays, wallTime } from '../lib/time';
+import { dayKey, showDayKey, upcomingDays, wallTime } from '../lib/time';
 
 // The demo's theaters are all in New York.
 const NY = 'America/New_York';
@@ -248,7 +248,7 @@ export const mockBackend: Backend = {
       .filter((g) => visible(g) && upcoming(g))
       .filter((g) => !showtimeId || g.showtimeId === showtimeId)
       .filter((g) => !movieId || showtimeDetail(g.showtimeId).movieId === movieId)
-      .filter((g) => !dayKey || nyDayKey(showtimeDetail(g.showtimeId).startsAt) === dayKey)
+      .filter((g) => !dayKey || showDayKey(showtimeDetail(g.showtimeId).startsAt, NY) === dayKey)
       .filter((g) => !excludeMine || !myStatus(g))
       .map(toGroup)
       .sort((a, b) => a.showtime.startsAt.localeCompare(b.showtime.startsAt));

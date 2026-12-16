@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check } from './icons';
+import { StarButton } from './StarButton';
 import { useToast } from './Toast';
 import { Button, ErrorView, Loading } from './ui';
 import { backend, friendlyError } from '../data';
-import { qk, useNearbyTheaters } from '../data/hooks';
+import { qk, useMyTheaters, type MyTheater } from '../data/hooks';
 import { color, font } from '../lib/theme';
 import { setTheaterPref, setZip, usePlace } from '../lib/theaterPref';
-import type { NearbyTheater } from '../lib/types';
 
 const miles = (m: number) => `${m < 10 ? m.toFixed(1) : Math.round(m)} mi`;
 
@@ -16,7 +16,7 @@ const ROW_H = 44;
 const VISIBLE_ROWS = 4.5; // the half row shows there's more to scroll
 
 /**
- * One row showing your theater (or "All nearby"). Tap it to open your ZIP and the 10 nearest AMCs
+ * One row showing your theater (or "All nearby"). Starred theaters (☆ on each row) come first. Tap it to open your ZIP and the 10 nearest AMCs
  * (a short list you scroll inside); picking one closes it again.
  * `onPicked(started)` says whether the server began fetching that theater's showtimes for the first time.
  */
@@ -24,7 +24,7 @@ export function TheaterPicker({ onPicked }: { onPicked?: (theaterId: string | nu
   const qc = useQueryClient();
   const toast = useToast();
   const place = usePlace();
-  const nearby = useNearbyTheaters();
+  const nearby = useMyTheaters();
   const [editingZip, setEditingZip] = useState(false);
   const [zipText, setZipText] = useState('');
   const [checking, setChecking] = useState(false);
@@ -63,7 +63,7 @@ export function TheaterPicker({ onPicked }: { onPicked?: (theaterId: string | nu
   const chosen = nearby.data?.find((n) => n.theater.id === place.theaterId) ?? null;
   const where = place.zip ? `near ${place.zip}` : 'in Manhattan';
   const title = chosen ? chosen.theater.name : `All AMCs ${where}`;
-  const detail = chosen ? `${miles(chosen.miles)} · ${where}` : place.zip ? `${nearby.data?.length ?? 10} theaters` : 'Tap to enter your ZIP';
+  const detail = chosen ? `${chosen.miles !== null ? `${miles(chosen.miles)} · ` : ''}${chosen.starred ? 'Starred' : where}` : place.zip ? `${nearby.data?.length ?? 10} theaters` : 'Tap to enter your ZIP';
 
   return (
     <View style={s.wrap}>
@@ -97,14 +97,14 @@ export function TheaterPicker({ onPicked }: { onPicked?: (theaterId: string | nu
           )}
 
           {nearby.isPending ? <Loading />
-            : nearby.isError ? <ErrorView message="Couldn’t load theaters." onRetry={() => nearby.refetch()} />
+            : nearby.isError || !nearby.data ? <ErrorView message="Couldn’t load theaters." onRetry={() => nearby.refetch()} />
             : (
               <ScrollView ref={list} style={s.list} nestedScrollEnabled showsVerticalScrollIndicator
                 accessibilityLabel="Theaters near you">
                 <Row label={`All ${nearby.data.length} nearby`} sub="any of them" on={!place.theaterId} onPress={() => pick(null)} />
                 {nearby.data.map((n) => (
-                  <Row key={n.theater.id} label={n.theater.name} sub={sub(n)} right={miles(n.miles)}
-                    on={n.theater.id === place.theaterId} onPress={() => pick(n.theater.id)} />
+                  <Row key={n.theater.id} label={n.theater.name} sub={sub(n)} right={n.miles !== null ? miles(n.miles) : undefined}
+                    on={n.theater.id === place.theaterId} onPress={() => pick(n.theater.id)} star={<StarButton theater={n.theater} size={18} />} />
                 ))}
               </ScrollView>
             )}
@@ -114,16 +114,22 @@ export function TheaterPicker({ onPicked }: { onPicked?: (theaterId: string | nu
   );
 }
 
-const sub = (n: NearbyTheater) => `${n.theater.neighborhood || [n.theater.city, n.theater.state].filter(Boolean).join(', ')} · ${miles(n.miles)}`;
+const sub = (n: MyTheater) => [n.theater.neighborhood || [n.theater.city, n.theater.state].filter(Boolean).join(', '), n.miles !== null && miles(n.miles), n.starred && 'starred']
+  .filter(Boolean).join(' · ');
 
-function Row({ label, sub: subText, right, on, onPress }: { label: string; sub: string; right?: string; on: boolean; onPress: () => void }) {
+function Row({ label, sub: subText, right, on, onPress, star }: {
+  label: string; sub: string; right?: string; on: boolean; onPress: () => void; star?: ReactNode;
+}) {
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${label}, ${subText}`}
-      onPress={onPress} style={({ pressed }) => [s.row, on && s.rowOn, pressed && { opacity: 0.7 }]}>
-      {on ? <Check size={14} color={color.acc} /> : <View style={{ width: 14 }} />}
-      <Text style={[s.name, on && s.nameOn]} numberOfLines={1}>{label}</Text>
-      {right && <Text style={s.miles}>{right}</Text>}
-    </Pressable>
+    <View style={[s.row, on && s.rowOn]}>
+      <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${label}, ${subText}`}
+        onPress={onPress} style={({ pressed }) => [s.rowMain, pressed && { opacity: 0.7 }]}>
+        {on ? <Check size={14} color={color.acc} /> : <View style={{ width: 14 }} />}
+        <Text style={[s.name, on && s.nameOn]} numberOfLines={1}>{label}</Text>
+        {right && <Text style={s.miles}>{right}</Text>}
+      </Pressable>
+      {star ?? <View style={{ width: 30 }} />}
+    </View>
   );
 }
 
@@ -150,9 +156,10 @@ const s = StyleSheet.create({
     marginTop: 8, maxHeight: ROW_H * VISIBLE_ROWS, borderWidth: 1, borderColor: color.line, borderRadius: 12, backgroundColor: color.card,
   },
   row: {
-    flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, height: ROW_H,
+    flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 4, height: ROW_H,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.line,
   },
+  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: '100%' },
   rowOn: { backgroundColor: color.field },
   name: { flex: 1, color: color.ink, fontFamily: font.semibold, fontSize: 14 },
   nameOn: { color: color.acc },

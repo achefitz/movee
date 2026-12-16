@@ -38,7 +38,8 @@
     "test:db": "supabase/tests/run.sh",
     "build:web": "expo export -p web",
     "test:sync": "node --experimental-strip-types --no-warnings --test 'supabase/functions/sync-showtimes/*.test.ts'",
-    "test:e2ee": "node --experimental-strip-types --no-warnings --test tests/e2ee.test.mjs"
+    "test:e2ee": "node --experimental-strip-types --no-warnings --test tests/e2ee.test.mjs",
+    "test:time": "node --experimental-strip-types --no-warnings --test tests/time.test.mjs"
   },
   "private": true,
   "engines": {
