@@ -14,7 +14,7 @@ import { space } from '../../../lib/theme';
 import { useTheaterPref } from '../../../lib/theaterPref';
 import { showDayKey } from '../../../lib/time';
 
-/** Home: your ZIP and the 10 nearest AMCs (pick one, or all), the films playing there, then tonight's open groups. */
+/** Home: your ZIP and the chains you want and the 10 nearest theaters (pick one, or all), the films playing there, then tonight's open groups. */
 export default function MoviesScreen() {
   const [theaterId] = useTheaterPref();
   const nearby = useMyTheaters(); // starred + the 10 nearest
@@ -48,7 +48,7 @@ export default function MoviesScreen() {
       <RefreshControl refreshing={refreshing} tintColor="#fff" onRefresh={() => { tonight.refetch(); upcoming.refetch(); movies.refetch(); nearby.refetch(); times.refetch(); }} />
     }>
       <H1>Who’s going tonight?</H1>
-      <Sub>Pick your AMC to see what’s playing and who’s going.</Sub>
+      <Sub>Pick your theater to see what’s playing and who’s going.</Sub>
 
       <TheaterPicker onPicked={(id, started) => setFetching(started && id ? { id, until: Date.now() + 180_000 } : null)} />
 
@@ -93,8 +93,8 @@ export default function MoviesScreen() {
       <View>
         {backend.kind === 'mock' && (
           <Note>{usingTmdb
-            ? 'Films now playing in US theaters, from TMDB. Showtimes and people are sample data. Any ZIP shows these real Manhattan AMCs.'
-            : 'Demo data: sample films and people. Any ZIP shows these real Manhattan AMCs.'}</Note>
+            ? 'Films now playing in US theaters, from TMDB. Showtimes and people are sample data. Any ZIP shows these real Manhattan theaters.'
+            : 'Demo data: sample films and people. Any ZIP shows these real Manhattan theaters.'}</Note>
         )}
       </View>
     </Screen>

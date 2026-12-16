@@ -19,7 +19,7 @@ Expo app ──(supabase-js, RLS)──▶ Supabase Postgres
   Only `always_sync` theaters and ones picked in the last 7 days (`theaters.picked_at`, set by
   `note_theater_pick()`, which also triggers a first fetch through pg_net) are searched, inside a
   monthly SerpApi budget. Times are parsed in the theater's `tz`, and the app shows them in it.
-* **Theaters near you.** `theaters` has all US AMCs (city, state, zip, `tz`); `zip_codes` has
+* **Theaters near you.** `theaters` has every US AMC, Regal, Cinemark and Alamo Drafthouse (`chain`, city, state, zip, `tz`); `nearest_theaters(zip, limit, chains)` filters by chain; `zip_codes` has
   ZIP centroids. `nearest_theaters(zip, 10)` orders by haversine miles (`miles()`).
 * **Hosts can still type a time.** The app shows the synced times as buttons;
   `create_group_at(movie, theater, starts_at, …)` validates the time (5 min to 14 days out)
@@ -46,10 +46,10 @@ Expo app ──(supabase-js, RLS)──▶ Supabase Postgres
 | Table | What it holds | Notes |
 |---|---|---|
 | `profiles` | first name, last initial, `username`, avatar colour, AMC Stubs tier, top 4 films | 1:1 with `auth.users`. Email stays in `auth.users` and is never exposed. Name and username come from sign-up (last initial only). |
-| `theaters` | every US AMC: name, neighbourhood, address, city/state/zip, lat/lng, `tz`, ticket URL, `always_sync`, `picked_at` | `provider_id` unique, for upserts. |
+| `theaters` | every US AMC, Regal, Cinemark and Alamo: `chain`, name, neighbourhood, address, city/state/zip, lat/lng, `tz`, ticket URL, `always_sync`, `picked_at` | `provider_id` unique, for upserts. |
 | `zip_codes` | US ZIP centroids (lat/lng) | Readable by anyone; for `nearest_theaters`. |
 | `movies` | title, genre, MPAA rating, runtime, poster URL, fallback gradient colours | `provider_id` unique. |
-| `showtimes` | movie, theatre, `starts_at`, format (IMAX, Dolby…), `purchase_url`, sold out | The AMC deep link lives here. |
+| `showtimes` | movie, theatre, `starts_at`, format (IMAX, Dolby…), `purchase_url`, sold out | The chain's theater page lives here. |
 | `groups` | showtime, host, `visibility` public/private, `join_mode` open/approval, capacity 2–8, note, `invite_code`, `cancelled_at` | Private = the host's friends see it and can join. `invite_code` is not selectable; members get it from `group_invite_code()`. |
 | `group_members` | group, user, `status` pending/approved/declined/left/removed, `seat` | Host is a member too. A seat is checked against a pattern like `G10`. |
 | `messages` | group, user, kind text/system, body, time | Realtime enabled. |
@@ -151,8 +151,9 @@ plusone/
 │  ├─ migrations/0008_all_theaters_usernames.sql  all US AMCs, ZIPs, picks, usernames, one-step sign-up
 │  ├─ migrations/0009_chats.sql  direct messages (friends only), chat read markers
 │  ├─ migrations/0010_e2ee.sql   end-to-end encrypted chat: device public keys, sealed messages
+│  ├─ migrations/0011_theater_chains.sql  Regal, Cinemark, Alamo; theaters.chain; chain filter
 │  ├─ seed.sql                   AMC NYC theatres (8, Manhattan)
-│  ├─ theaters.sql, zips.sql     every US AMC + ZIP centroids (scripts/theaters-sql.mjs)
+│  ├─ theaters.sql, zips.sql     every US AMC, Regal, Cinemark, Alamo + ZIP centroids (scripts/theaters-sql.mjs)
 │  ├─ movies.sql                 films now playing (scripts/movies-sql.mjs)
 │  ├─ tests/                     RLS + function tests (run.sh, 147 checks)
 │  └─ functions/
@@ -173,8 +174,8 @@ plusone/
   spent on the 8 Manhattan theaters every other day, then on theaters people pick). It's scraped data: Google can change the layout, and
   a theater can come back empty (logged in `showtime_syncs`; hosts can still type times).
   Moving to a licensed feed (Gracenote, AMC) means replacing `serpShowtimes` + `parse.ts`.
-  `purchase_url` is the theater's AMC page for now. Opening it
-  with `Linking.openURL` lets the AMC app's universal links take over when it is
+  `purchase_url` is the theater's page on its chain's site. Opening it
+  with `Linking.openURL` lets the chain's app take over (universal links) when it is
   installed.
 * **One group per showtime per person.** `create_group` and `join_group` refuse a
   second group for the same showtime.
@@ -185,6 +186,8 @@ plusone/
   `showDayKey()` is the day key of the time minus 4 hours, `dayRange()` runs 4am to 4am,
   `showWallTime()` puts a typed 1:30am on the next calendar date, and `whenLabel()` says
   "Tonight 1:30am" / "Fri night 1:30am". Tests: `npm run test:time`.
+- **Chains**: Movies' theater picker has chips (All · AMC · Regal · Cinemark · Alamo), saved on the
+  device with the ZIP (`Place.chains`, null = all). Starring a theater also asks for its showtimes.
 - **Starred theaters** are saved on the device (`lib/theaterPref.ts`, key `plusone.starred`).
   `useMyTheaters()` lists them first, then the rest of the 10 nearest; a starred theater stays
   even when it isn't among the nearest.

@@ -8,7 +8,9 @@ import { Button, ErrorView, Loading } from './ui';
 import { backend, friendlyError } from '../data';
 import { qk, useMyTheaters, type MyTheater } from '../data/hooks';
 import { color, font } from '../lib/theme';
-import { setTheaterPref, setZip, usePlace } from '../lib/theaterPref';
+import { CHAINS } from '../lib/chains';
+import { setChains, setTheaterPref, setZip, usePlace } from '../lib/theaterPref';
+import type { Chain } from '../lib/types';
 
 const miles = (m: number) => `${m < 10 ? m.toFixed(1) : Math.round(m)} mi`;
 
@@ -16,8 +18,9 @@ const ROW_H = 44;
 const VISIBLE_ROWS = 4.5; // the half row shows there's more to scroll
 
 /**
- * One row showing your theater (or "All nearby"). Starred theaters (☆ on each row) come first. Tap it to open your ZIP and the 10 nearest AMCs
- * (a short list you scroll inside); picking one closes it again.
+ * One row showing your theater (or "All nearby"). Tap it to open your ZIP, the chains you want
+ * (All · AMC · Regal · Cinemark · Alamo; kept on the device) and the 10 nearest of them, starred ones
+ * (☆ on each row) first, in a short list you scroll inside. Picking a theater closes it again.
  * `onPicked(started)` says whether the server began fetching that theater's showtimes for the first time.
  */
 export function TheaterPicker({ onPicked }: { onPicked?: (theaterId: string | null, started: boolean) => void }) {
@@ -43,7 +46,7 @@ export function TheaterPicker({ onPicked }: { onPicked?: (theaterId: string | nu
     if (!/^\d{5}$/.test(zip)) return toast('Enter a 5-digit ZIP code');
     setChecking(true);
     try {
-      await qc.fetchQuery({ queryKey: qk.nearby(zip), queryFn: () => backend.nearbyTheaters(zip), staleTime: 24 * 3_600_000 });
+      await qc.fetchQuery({ queryKey: qk.nearby(zip, place.chains), queryFn: () => backend.nearbyTheaters(zip, 10, place.chains), staleTime: 24 * 3_600_000 });
       setZip(zip);
       setEditingZip(false);
     } catch (e) {
@@ -62,8 +65,19 @@ export function TheaterPicker({ onPicked }: { onPicked?: (theaterId: string | nu
 
   const chosen = nearby.data?.find((n) => n.theater.id === place.theaterId) ?? null;
   const where = place.zip ? `near ${place.zip}` : 'in Manhattan';
-  const title = chosen ? chosen.theater.name : `All AMCs ${where}`;
-  const detail = chosen ? `${chosen.miles !== null ? `${miles(chosen.miles)} · ` : ''}${chosen.starred ? 'Starred' : where}` : place.zip ? `${nearby.data?.length ?? 10} theaters` : 'Tap to enter your ZIP';
+  const picked = place.chains ? CHAINS.filter((c) => place.chains!.includes(c.id)) : [];
+  const title = chosen ? chosen.theater.name : `${picked.length === 1 ? picked[0].name : 'All'} theaters ${where}`;
+  const chainText = picked.length ? picked.map((c) => c.name.split(' ')[0]).join(', ') : 'Every chain';
+  const detail = chosen ? `${chosen.miles !== null ? `${miles(chosen.miles)} · ` : ''}${chosen.starred ? 'Starred' : where}`
+    : place.zip ? `${picked.length > 1 ? `${chainText} · ` : ''}${nearby.data?.length ?? 10} theaters` : 'Tap to enter your ZIP';
+
+  // All, or any mix of chains. From All, tapping a chain shows just that one; tapping more adds them;
+  // tapping the last one off goes back to All.
+  const toggleChain = (c: Chain | null) => {
+    const cur = place.chains ?? [];
+    const next = c === null ? null : cur.includes(c) ? cur.filter((x) => x !== c) : [...cur, c];
+    setChains(next, chosen?.theater.chain);
+  };
 
   return (
     <View style={s.wrap}>
@@ -84,22 +98,30 @@ export function TheaterPicker({ onPicked }: { onPicked?: (theaterId: string | nu
                 autoComplete="postal-code" textContentType="postalCode" maxLength={5} placeholder="Your ZIP code"
                 placeholderTextColor={color.mute} style={s.zipInput} accessibilityLabel="ZIP code" onSubmitEditing={submitZip}
                 returnKeyType="search" autoFocus={editingZip} />
-              <Button compact label="Find AMCs" loading={checking} onPress={submitZip} disabled={zipText.length !== 5} />
+              <Button compact label="Find theaters" loading={checking} onPress={submitZip} disabled={zipText.length !== 5} />
               {editingZip && <Button compact variant="ghost" label="Cancel" onPress={() => setEditingZip(false)} />}
             </View>
           ) : (
             <View style={s.zipHead}>
-              <Text style={s.zipLabel}>AMCs near {place.zip}</Text>
+              <Text style={s.zipLabel}>Near {place.zip}</Text>
               <Pressable accessibilityRole="button" onPress={() => { setZipText(''); setEditingZip(true); }} hitSlop={8}>
                 <Text style={s.link}>Change ZIP</Text>
               </Pressable>
             </View>
           )}
 
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.chips} contentContainerStyle={s.chipsRow}
+            accessibilityLabel="Theater chains">
+            <Chip label="All" on={!place.chains} onPress={() => toggleChain(null)} />
+            {CHAINS.map((c) => (
+              <Chip key={c.id} label={c.id === 'alamo' ? 'Alamo' : c.name} on={!!place.chains?.includes(c.id)} onPress={() => toggleChain(c.id)} />
+            ))}
+          </ScrollView>
+
           {nearby.isPending ? <Loading />
             : nearby.isError || !nearby.data ? <ErrorView message="Couldn’t load theaters." onRetry={() => nearby.refetch()} />
             : (
-              <ScrollView ref={list} style={s.list} nestedScrollEnabled showsVerticalScrollIndicator
+              <ScrollView ref={list} style={[s.list, nearby.isFetching && { opacity: 0.6 }]} nestedScrollEnabled showsVerticalScrollIndicator
                 accessibilityLabel="Theaters near you">
                 <Row label={`All ${nearby.data.length} nearby`} sub="any of them" on={!place.theaterId} onPress={() => pick(null)} />
                 {nearby.data.map((n) => (
@@ -111,6 +133,15 @@ export function TheaterPicker({ onPicked }: { onPicked?: (theaterId: string | nu
         </View>
       )}
     </View>
+  );
+}
+
+function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${label} theaters`} onPress={onPress}
+      hitSlop={4} style={({ pressed }) => [s.chip, on && s.chipOn, pressed && { opacity: 0.7 }]}>
+      <Text style={[s.chipText, on && s.chipTextOn]}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -151,6 +182,12 @@ const s = StyleSheet.create({
   panel: { marginTop: 8 },
   zipHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2 },
   zipLabel: { color: color.mute, fontFamily: font.semibold, fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.6 },
+  chips: { marginTop: 10, marginHorizontal: -2 },
+  chipsRow: { gap: 8, paddingHorizontal: 2 },
+  chip: { borderWidth: 1, borderColor: color.line, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, backgroundColor: color.card },
+  chipOn: { backgroundColor: color.ink, borderColor: color.ink },
+  chipText: { color: color.ink, fontFamily: font.semibold, fontSize: 13 },
+  chipTextOn: { color: color.bg },
   link: { color: color.acc, fontFamily: font.semibold, fontSize: 14 },
   list: {
     marginTop: 8, maxHeight: ROW_H * VISIBLE_ROWS, borderWidth: 1, borderColor: color.line, borderRadius: 12, backgroundColor: color.card,

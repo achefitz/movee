@@ -9,7 +9,7 @@ import { Sheet, SheetItem } from '../../../../components/Sheet';
 import { StarButton } from '../../../../components/StarButton';
 import { BackButton, Button, ErrorView, H2, Loading, Note, Sub } from '../../../../components/ui';
 import { useGroups, useMovies, useMyGroups, useMyTheaters, useShowtimes } from '../../../../data/hooks';
-import { openAmc, shortTheaterName } from '../../../../lib/amc';
+import { appName, buyLabel, openTickets, shortTheaterName } from '../../../../lib/chains';
 import { useSignedInAction } from '../../../../lib/authGate';
 import { color, font, space } from '../../../../lib/theme';
 import { formatSections } from '../../../../lib/formats';
@@ -21,8 +21,9 @@ const miles = (m: number) => `${m < 10 ? m.toFixed(1) : Math.round(m)} mi`;
 
 /**
  * Movie detail, laid out like the AMC app: the film stays pinned at the top as you scroll, with the
- * day picker under it. Each theater gets its own section (distance, ☆ to star it) with AMC's times
- * split by format, premium screens first. Tap a time to see who's going, start a group or buy on AMC.
+ * day picker under it. Each theater gets its own section (distance, ☆ to star it) with its times
+ * split by format, premium screens first. Tap a time to see who's going, start a group or buy tickets
+ * on the theater's own site (AMC, Regal, Cinemark or Alamo).
  * Shows before 4am are listed under the night before.
  */
 export default function MovieScreen() {
@@ -177,7 +178,7 @@ export default function MovieScreen() {
                 </View>
               );
             })
-            : <Sub style={{ marginBottom: 8 }}>No AMC times listed {pinned && !allTheaters ? `at ${shortTheaterName(pinned.name)} ` : ''}{label}.</Sub>}
+            : <Sub style={{ marginBottom: 8 }}>No times listed {pinned && !allTheaters ? `at ${shortTheaterName(pinned.name)} ` : ''}{label}.</Sub>}
           {pinned && (
             <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setAllTheaters((v) => !v)} style={{ marginTop: 4 }}>
               <Text style={s.link}>{allTheaters ? `Only ${shortTheaterName(pinned.name)}` : `Show all your theaters${elsewhere ? ` (${elsewhere} more)` : ''}`}</Text>
@@ -191,7 +192,7 @@ export default function MovieScreen() {
             : <Sub style={{ marginBottom: 12 }}>Tap a showtime above to start a group, and friends can join.</Sub>}
 
           <Button label="Time not listed? Start a group" variant="ghost" style={{ marginTop: 8 }} onPress={startOwn} />
-          <Note>Showtimes from AMC via Google, refreshed every day or two. Tickets are bought on AMC. ☆ a theater to keep it at the top.</Note>
+          <Note>Showtimes via Google, refreshed every day or two. Tickets are bought on each theater’s own site. ☆ a theater to keep it at the top.</Note>
         </View>
       </ScrollView>
 
@@ -206,7 +207,7 @@ export default function MovieScreen() {
         {picked && (myGroup
           ? !pickedGroups.some((g) => g.id === myGroup.id) && <SheetItem label="Open your group" onPress={() => openGroup(myGroup.id)} />
           : <SheetItem label={`Start a group at ${showTime(picked.startsAt, pickedTz)}`} hint="Pick size and who can join next" onPress={() => startAt(picked)} />)}
-        {picked && <SheetItem label="Buy tickets on AMC ↗" hint="Opens the AMC app if you have it" onPress={() => { setPicked(null); openAmc(pickedTheater); }} />}
+        {picked && <SheetItem label={buyLabel(pickedTheater)} hint={`Opens ${appName(pickedTheater)} if you have it`} onPress={() => { setPicked(null); openTickets(pickedTheater); }} />}
       </Sheet>
     </SafeAreaView>
   );

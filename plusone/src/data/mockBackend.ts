@@ -34,18 +34,29 @@ const movies: Movie[] = usingTmdb ? (nowPlaying.movies as Movie[]) : SAMPLE_MOVI
 const M = (i: number) => movies[i % movies.length].id;
 
 const amc = (slug: string) => `https://www.amctheatres.com/movie-theatres/new-york-city/${slug}`;
-// The demo treats every ZIP as Manhattan: these eight, at these distances.
+// The demo treats every ZIP as Manhattan: these theaters, at these distances.
 const theaters: Theater[] = [
-  { id: 't1', name: 'AMC Lincoln Square 13', neighborhood: 'Upper West Side', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-lincoln-square-13') },
-  { id: 't2', name: 'AMC Empire 25', neighborhood: 'Times Square', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-empire-25') },
-  { id: 't3', name: 'AMC 34th Street 14', neighborhood: 'Herald Square', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-34th-street-14') },
-  { id: 't4', name: 'AMC Kips Bay 15', neighborhood: 'Kips Bay', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-kips-bay-15') },
-  { id: 't5', name: 'AMC 84th Street 6', neighborhood: 'Upper West Side', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-84th-street-6') },
-  { id: 't6', name: 'AMC 19th St. East 6', neighborhood: 'Flatiron', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-19th-st-east-6') },
-  { id: 't7', name: 'AMC Village 7', neighborhood: 'East Village', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-village-7') },
-  { id: 't8', name: 'AMC Magic Johnson Harlem 9', neighborhood: 'Harlem', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-magic-johnson-harlem-9') },
+  { id: 't1', chain: 'amc', name: 'AMC Lincoln Square 13', neighborhood: 'Upper West Side', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-lincoln-square-13') },
+  { id: 't2', chain: 'amc', name: 'AMC Empire 25', neighborhood: 'Times Square', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-empire-25') },
+  { id: 't3', chain: 'amc', name: 'AMC 34th Street 14', neighborhood: 'Herald Square', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-34th-street-14') },
+  { id: 't4', chain: 'amc', name: 'AMC Kips Bay 15', neighborhood: 'Kips Bay', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-kips-bay-15') },
+  { id: 't5', chain: 'amc', name: 'AMC 84th Street 6', neighborhood: 'Upper West Side', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-84th-street-6') },
+  { id: 't6', chain: 'amc', name: 'AMC 19th St. East 6', neighborhood: 'Flatiron', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-19th-st-east-6') },
+  { id: 't7', chain: 'amc', name: 'AMC Village 7', neighborhood: 'East Village', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-village-7') },
+  { id: 't8', chain: 'amc', name: 'AMC Magic Johnson Harlem 9', neighborhood: 'Harlem', city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl: amc('amc-magic-johnson-harlem-9') },
 ];
-const MILES: Record<string, number> = { t1: 1.2, t2: 1.9, t3: 2.4, t4: 3.1, t5: 0.6, t6: 3.3, t7: 3.9, t8: 2.8 };
+const theaterAt = (id: string, chain: Theater['chain'], name: string, neighborhood: string, ticketUrl: string): Theater =>
+  ({ id, chain, name, neighborhood, city: 'New York', state: 'NY', tz: 'America/New_York', ticketUrl });
+// Other chains' real Manhattan theaters, for picking chains in the demo.
+theaters.push(
+  theaterAt('t9', 'regal', 'Regal Times Square', 'Times Square', 'https://www.regmovies.com/theatres/regal-times-square-1929'),
+  theaterAt('t10', 'regal', 'Regal Union Square', 'Union Square', 'https://www.regmovies.com/theatres/regal-union-square-screenx-4dx-1320'),
+  theaterAt('t11', 'regal', 'Regal Essex Crossing', 'Lower East Side', 'https://www.regmovies.com/theatres/regal-essex-crossing-1412'),
+  theaterAt('t12', 'alamo', 'Alamo Drafthouse Lower Manhattan', 'Financial District', 'https://drafthouse.com/nyc/theater/lower-manhattan'),
+);
+const MILES: Record<string, number> = {
+  t1: 1.2, t2: 1.9, t3: 2.4, t4: 3.1, t5: 0.6, t6: 3.3, t7: 3.9, t8: 2.8, t9: 1.8, t10: 3.6, t11: 4.6, t12: 5.4,
+};
 
 const person = (id: string, first: string, last: string, avatarColor: string, moviesSeen: number): Person =>
   ({ id, firstName: first, lastInitial: last, avatarColor, moviesSeen, username: `${id}${last.toLowerCase()}` });
@@ -102,7 +113,8 @@ function sampleShowtimes(movieId: string) {
       for (const [hh, mm] of [...TIMES, ...extra]) {
         const at = nyWallTime(day, hh, mm);
         // The big theaters show some films in IMAX or Dolby.
-        const format = (t.id === 't1' || t.id === 't2') && (h + hh) % 5 === 0 ? (t.id === 't1' ? 'IMAX' : 'Dolby Cinema') : 'Standard';
+        const special: Record<string, string> = { t1: 'IMAX', t2: 'Dolby Cinema', t9: 'RPX', t10: '4DX' };
+        const format = special[t.id] && (h + hh) % 5 === 0 ? special[t.id] : 'Standard';
         showtimeAt(movieId, t.id, at, format);
       }
     });
@@ -227,10 +239,10 @@ export const mockBackend: Backend = {
 
   async listMovies() { await wait(); return movies; },
   async listTheaters() { await wait(); return theaters; },
-  async nearbyTheaters(zip, limit = 10): Promise<NearbyTheater[]> {
+  async nearbyTheaters(zip, limit = 10, chains): Promise<NearbyTheater[]> {
     await wait();
     if (!/^\d{5}$/.test(zip.trim())) fail('unknown_zip');
-    return theaters.map((t) => ({ theater: t, miles: MILES[t.id] })).sort((a, b) => a.miles - b.miles).slice(0, limit);
+    return theaters.filter((t) => !chains?.length || chains.includes(t.chain)).map((t) => ({ theater: t, miles: MILES[t.id] })).sort((a, b) => a.miles - b.miles).slice(0, limit);
   },
   async noteTheaterPick() { await wait(50); return false; },
   async getShowtime(id) { await wait(); return showtimeDetail(id); },

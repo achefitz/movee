@@ -7,7 +7,7 @@ import { PosterArt } from '../../components/art';
 import { SizeSlider } from '../../components/SizeSlider';
 import { BackButton, Button, ErrorView, Field, H1, Loading, Note, Seg, Sub } from '../../components/ui';
 import { friendlyError } from '../../data';
-import { openAmc } from '../../lib/amc';
+import { chainName, openTickets } from '../../lib/chains';
 import { useCreateGroup, useMovies, useMyTheaters, useShowtimes, useTheaters } from '../../data/hooks';
 import { formatSections } from '../../lib/formats';
 import { color, font } from '../../lib/theme';
@@ -16,8 +16,8 @@ import type { JoinMode, Visibility } from '../../lib/types';
 
 /**
  * Start a group. Coming from a showtime you tapped, the film, theater, day and time are already set (shown as a
- * summary you can change); otherwise the host picks one of the AMC theaters near them, the day and the time (tapping
- * one of AMC's times, or typing one that isn't listed). Then size, who can find it, who can join, and a note.
+ * summary you can change); otherwise the host picks one of the theaters near them, the day and the time (tapping
+ * one of the listed times, or typing one that isn't listed). Then size, who can find it, who can join, and a note.
  */
 export default function NewGroupScreen() {
   const params = useLocalSearchParams<{ movieId: string; day?: string; theaterId?: string; time?: string }>();
@@ -54,7 +54,7 @@ export default function NewGroupScreen() {
   const past = !!startsAt && startsAt.getTime() < Date.now() + 5 * 60_000;
   const ready = !!theater && !!startsAt && !past;
 
-  // AMC's listed times for the chosen day, per theater (empty until the sync has run).
+  // The listed times for the chosen day, per theater (empty until the sync has run).
   const tzOf = (id: string) => theaters.data!.find((t) => t.id === id)?.tz;
   const onDay = (times.data ?? []).filter((t) => showDayKey(t.startsAt, tzOf(t.theaterId)) === day);
   const countAt = (id: string) => onDay.filter((t) => t.theaterId === id).length;
@@ -137,20 +137,20 @@ export default function NewGroupScreen() {
           </View>
         ))}
         {theater && !times.isPending && listed.length === 0 && (
-          <Text style={[s.hint, { marginTop: 0, marginBottom: 8 }]}>No AMC times listed for this day here yet. Type the time from AMC.</Text>
+          <Text style={[s.hint, { marginTop: 0, marginBottom: 8 }]}>No times listed for this day here yet. Type the time from {theater ? chainName(theater.chain) : 'the theater’s site'}.</Text>
         )}
         {listed.length > 0 && <Text style={[s.hint, { marginTop: 0, marginBottom: 6 }]}>Not listed? Type it:</Text>}
         <TextInput value={time} onChangeText={setTime} placeholder="7:30pm" placeholderTextColor={color.mute}
           style={s.input} accessibilityLabel="Showtime" autoCapitalize="none" autoCorrect={false} maxLength={8} />
         <Text style={[s.hint, (past || (time.trim() && !hm)) && { color: color.acc }]}>
-          {!time.trim() ? (theater ? (listed.length ? 'Tap a time above.' : 'The time on AMC for this film at your theater.') : 'Pick a theater to see its times.')
+          {!time.trim() ? (theater ? (listed.length ? 'Tap a time above.' : `The time on ${chainName(theater.chain)} for this film at your theater.`) : 'Pick a theater to see its times.')
             : !hm ? 'Use a time like 7:30pm'
             : past ? 'That showtime has already started.'
             : `${whenLabel(startsAt!.toISOString(), undefined, tz)}${theater ? ` · ${theater.name}` : ''}`}
         </Text>
         <Pressable accessibilityRole="link" hitSlop={8}
-          onPress={() => openAmc(theater)}>
-          <Text style={s.link}>Check times on AMC ↗</Text>
+          onPress={() => openTickets(theater)}>
+          <Text style={s.link}>Check times on {theater ? chainName(theater.chain) : 'the theater’s site'} ↗</Text>
         </Pressable>
         </Field>
 

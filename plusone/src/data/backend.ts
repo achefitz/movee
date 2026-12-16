@@ -1,5 +1,5 @@
 import type {
-  ChatThread, Friend, FriendLinkPreview, FriendPlan, FriendState, Group, Visibility, InvitePreview, Me, Message, Movie, NearbyTheater, NewGroupInput, ReportReason, Showtime, ShowtimeDetail, Theater, UserSearchResult,
+  Chain, ChatThread, Friend, FriendLinkPreview, FriendPlan, FriendState, Group, Visibility, InvitePreview, Me, Message, Movie, NearbyTheater, NewGroupInput, ReportReason, Showtime, ShowtimeDetail, Theater, UserSearchResult,
 } from '../lib/types';
 
 /**
@@ -16,12 +16,12 @@ export interface Backend {
   // Catalog
   listMovies(): Promise<Movie[]>;
   listTheaters(): Promise<Theater[]>;
-  /** The `limit` AMC theaters nearest a US ZIP code, closest first. Throws unknown_zip. */
-  nearbyTheaters(zip: string, limit?: number): Promise<NearbyTheater[]>;
+  /** The `limit` theaters nearest a US ZIP code, closest first, of `chains` (none = every chain). Throws unknown_zip. */
+  nearbyTheaters(zip: string, limit?: number, chains?: Chain[] | null): Promise<NearbyTheater[]>;
   /** Someone chose this theater: the server keeps its showtimes fresh for a week. True if a first fetch started. */
   noteTheaterPick(theaterId: string): Promise<boolean>;
   getShowtime(id: string): Promise<ShowtimeDetail>;
-  /** AMC's upcoming showtimes (from the sync) for a film, a theater, or both; soonest first. */
+  /** Upcoming showtimes (from the sync) for a film, a theater, or both; soonest first. */
   listShowtimes(f: ShowtimeFilter): Promise<Showtime[]>;
 
   // Groups

@@ -5,6 +5,7 @@ import { Button } from './ui';
 import { friendlyError } from '../data';
 import { useJoinGroup } from '../data/hooks';
 import { color, font } from '../lib/theme';
+import { chainName } from '../lib/chains';
 import { whenLabel } from '../lib/time';
 import { approvedMembers, displayName, type FriendPlan } from '../lib/types';
 import { useSignedInAction } from '../lib/authGate';
@@ -20,7 +21,7 @@ export function PlanLine({ plan, indent = true, showFriend = false }: { plan: Fr
   const askFirst = g.joinMode === 'approval' && !invitedYou;
 
   const onJoin = () => signedIn(() => join.mutate({ id: g.id }, {
-    onSuccess: (st) => toast(st === 'approved' ? `You’re in with ${plan.friend.firstName}. Buy your ticket on AMC next.` : `Asked ${plan.friend.firstName} to join`),
+    onSuccess: (st) => toast(st === 'approved' ? `You’re in with ${plan.friend.firstName}. Buy your ticket on ${chainName(g.showtime.theater.chain)} next.` : `Asked ${plan.friend.firstName} to join`),
     onError: (e) => toast(friendlyError(e)),
   }));
 

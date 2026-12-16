@@ -1,18 +1,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 import { setHomeTz } from './time';
-import type { Theater } from './types';
+import type { Chain, Theater } from './types';
 
 // Where you go to the movies, kept on the device and shared by every screen: the ZIP you entered,
-// the AMC theater you picked from the 10 nearest (null = all of them), and that area's time zone.
-export type Place = { zip: string | null; theaterId: string | null; tz: string | null };
+// the chains you want to see (null = every chain), the theater you picked from the 10 nearest
+// (null = all of them), and that area's time zone.
+export type Place = { zip: string | null; chains: Chain[] | null; theaterId: string | null; tz: string | null };
 
 /** Used until you enter a ZIP: Times Square, so the Manhattan theaters show. */
 export const DEFAULT_ZIP = '10036';
 
 const KEY = 'plusone.place';
 const OLD_KEY = 'plusone.theater'; // before ZIPs: just a theater id
-let current: Place = { zip: null, theaterId: null, tz: null };
+let current: Place = { zip: null, chains: null, theaterId: null, tz: null };
 let loaded = false;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((f) => f());
@@ -28,15 +29,25 @@ Promise.all([AsyncStorage.getItem(KEY), AsyncStorage.getItem(OLD_KEY)]).then(([v
   if (loaded) return; // something was set before storage answered
   loaded = true;
   try {
-    const p = v ? (JSON.parse(v) as Place) : old ? { zip: null, theaterId: old, tz: null } : null;
-    if (p) { current = { zip: p.zip ?? null, theaterId: p.theaterId ?? null, tz: p.tz ?? null }; setHomeTz(current.tz); emit(); }
+    const p = v ? (JSON.parse(v) as Place) : old ? { zip: null, chains: null, theaterId: old, tz: null } : null;
+    if (p) { current = { zip: p.zip ?? null, chains: p.chains?.length ? p.chains : null, theaterId: p.theaterId ?? null, tz: p.tz ?? null }; setHomeTz(current.tz); emit(); }
   } catch { /* ignore a bad value */ }
 }).catch(() => {});
 
 /** A new ZIP: clears the theater (it may not be near the new place). */
 export function setZip(zip: string) {
   loaded = true;
-  save({ zip, theaterId: null, tz: null });
+  save({ ...current, zip, theaterId: null, tz: null });
+}
+/**
+ * The chains to show (null or empty = every chain). Clears the theater unless it's one of them, so a
+ * filter never leaves you looking at a theater it hides.
+ */
+export function setChains(chains: Chain[] | null, theaterChain?: Chain | null) {
+  loaded = true;
+  const next = chains?.length ? chains : null;
+  const keep = !next || (theaterChain != null && next.includes(theaterChain));
+  save({ ...current, chains: next, theaterId: keep ? current.theaterId : null });
 }
 export function setTheaterPref(id: string | null) {
   loaded = true;

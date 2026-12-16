@@ -7,6 +7,7 @@ import type { Backend } from './backend';
 import type {
   ChatThread, Friend, FriendPlan, FriendState, Group, Me, Member, MemberStatus, Message, Movie, NearbyTheater, Person, Showtime, ShowtimeDetail, Theater,
 } from '../lib/types';
+import { formatName } from '../lib/formats';
 import { dayRange } from '../lib/time';
 import { getMyDevice } from '../lib/deviceKey';
 import { open, seal, type DeviceKey, type Envelope } from '../lib/e2eeCore';
@@ -81,7 +82,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
   };
 
   const MOVIE = 'id, title, genre, mpaa_rating, runtime_min, poster_url, backdrop_url, is_rerelease, color_a, color_b';
-  const THEATER = 'id, name, neighborhood, city, state, tz, ticket_url';
+  const THEATER = 'id, chain, name, neighborhood, city, state, tz, ticket_url';
   const SHOWTIME = `id, movie_id, theater_id, starts_at, format, purchase_url, is_sold_out, movie:movies(${MOVIE}), theater:theaters(${THEATER})`;
   const PROFILE = 'id, first_name, last_initial, avatar_color, username';
   // invite_code isn't selectable: members get it from group_invite_code() (see getGroup).
@@ -95,10 +96,10 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     posterUrl: r.poster_url, backdropUrl: r.backdrop_url, rerelease: r.is_rerelease, colorA: r.color_a, colorB: r.color_b,
   });
   const theater = (r: any): Theater => ({
-    id: r.id, name: r.name, neighborhood: r.neighborhood, city: r.city, state: r.state, tz: r.tz, ticketUrl: r.ticket_url,
+    id: r.id, chain: r.chain ?? 'amc', name: r.name, neighborhood: r.neighborhood, city: r.city, state: r.state, tz: r.tz, ticketUrl: r.ticket_url,
   });
   const showtime = (r: any): ShowtimeDetail => ({
-    id: r.id, movieId: r.movie_id, theaterId: r.theater_id, startsAt: r.starts_at, format: r.format,
+    id: r.id, movieId: r.movie_id, theaterId: r.theater_id, startsAt: r.starts_at, format: formatName(r.format),
     purchaseUrl: r.purchase_url, soldOut: r.is_sold_out, movie: movie(r.movie), theater: theater(r.theater),
   });
   const person = (p: any): Person => ({
@@ -130,8 +131,8 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     async listTheaters() {
       return must(await sb.from('theaters').select(THEATER).order('name')).map(theater);
     },
-    async nearbyTheaters(zip, limit = 10): Promise<NearbyTheater[]> {
-      const rows = must(await sb.rpc('nearest_theaters', { p_zip: zip.trim(), p_limit: limit })) as any[];
+    async nearbyTheaters(zip, limit = 10, chains): Promise<NearbyTheater[]> {
+      const rows = must(await sb.rpc('nearest_theaters', { p_zip: zip.trim(), p_limit: limit, p_chains: chains?.length ? chains : null })) as any[];
       if (!rows.length) throw new Error('unknown_zip');
       const byId = new Map(must(await sb.from('theaters').select(THEATER).in('id', rows.map((r) => r.theater_id)))
         .map((r: any) => [r.id, theater(r)]));
@@ -153,7 +154,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       if (theaterIds) q = q.in('theater_id', theaterIds);
       return must(await q.order('starts_at').range(0, 1999))
         .map((r: any): Showtime => ({
-          id: r.id, movieId: r.movie_id, theaterId: r.theater_id, startsAt: r.starts_at, format: r.format,
+          id: r.id, movieId: r.movie_id, theaterId: r.theater_id, startsAt: r.starts_at, format: formatName(r.format),
           purchaseUrl: r.purchase_url, soldOut: r.is_sold_out,
         }));
     },

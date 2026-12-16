@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Pressable, Share, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import * as ExpoLinking from 'expo-linking';
-import { openAmc } from '../../lib/amc';
+import { buyLabel, chainName, openTickets } from '../../lib/chains';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Bubbles } from '../../components/ChatView';
 import { More } from '../../components/icons';
@@ -68,7 +68,7 @@ export default function GroupScreen() {
   const st = g.showtime;
 
   const onJoin = () => signedIn(() => join.mutate({ id: g.id, inviteCode: g.inviteCode ?? undefined }, {
-    onSuccess: (s) => toast(s === 'approved' ? 'You’re in. Buy your ticket on AMC next.' : `Request sent to ${host ? displayName(host) : 'the host'}`),
+    onSuccess: (s) => toast(s === 'approved' ? `You’re in. Buy your ticket on ${chainName(st.theater.chain)} next.` : `Request sent to ${host ? displayName(host) : 'the host'}`),
     onError: (e) => toast(friendlyError(e)),
   }));
   const onSeat = () => {
@@ -102,8 +102,8 @@ export default function GroupScreen() {
 
   let action;
   if (inGroup) {
-    action = <Button label="Buy your ticket on AMC ↗" accessibilityHint="Opens the AMC app, or AMC's site, to buy your ticket"
-      onPress={() => openAmc(st.theater)} />;
+    action = <Button label={buyLabel(st.theater, 'your ticket')} accessibilityHint={`Opens the ${chainName(st.theater.chain)} app or site to buy your ticket`}
+      onPress={() => openTickets(st.theater)} />;
   } else if (g.myStatus === 'pending') {
     action = <Button variant="ghost" disabled label={`Request sent to ${host ? displayName(host) : 'host'}`} />;
   } else if (full) {
@@ -128,7 +128,7 @@ export default function GroupScreen() {
       {action}
 
       {inGroup && (
-        <Text style={s.pin}>📍 Meet: lobby by concessions, 15 min before. Tickets are bought on AMC; post your seat so the group can sit together.</Text>
+        <Text style={s.pin}>📍 Meet: lobby by concessions, 15 min before. Tickets are bought on {chainName(st.theater.chain)}; post your seat so the group can sit together.</Text>
       )}
       {inGroup && (
         <View style={s.inviteRow}>

@@ -1,6 +1,6 @@
 # PlusOne
 
-Find people to see a movie with. NYC, AMC theaters only (v1).
+Find people to see a movie with. US AMC, Regal, Cinemark and Alamo Drafthouse theaters.
 
 Expo SDK 58 (React Native + TypeScript, Expo Router) · Supabase (email sign-in with a code, Postgres, realtime, RLS).
 
@@ -27,38 +27,41 @@ TMDB_READ_ACCESS_TOKEN=... node scripts/fetch-tmdb.mjs
 
 ## Showtimes
 
-**Real AMC times, from Google.** The `sync-showtimes` Edge Function searches Google for each theater's
+**Real times, from Google.** The `sync-showtimes` Edge Function searches Google for each theater's
 showtimes through [SerpApi](https://serpapi.com/showtimes-results) (one search returns about a week),
 matches each film to TMDB (adding films that aren't loaded yet, with posters), and saves the times with
-their format (IMAX, Dolby Cinema, 70mm…), in the theater's own time zone. Times AMC drops are removed
+their format (IMAX, Dolby Cinema, 70mm…), in the theater's own time zone. Times the theater drops are removed
 unless a group is already on them.
 
-**Which theaters.** All 519 US AMCs are loaded (`supabase/theaters.sql`), but only theaters people use
-are searched: the 8 Manhattan ones (`always_sync`) plus any theater someone picked in the last 7 days.
+**Which theaters.** Every US AMC (519), Regal (401), Cinemark (278) and Alamo Drafthouse (39) is loaded
+(`supabase/theaters.sql`, `theaters.chain`). The same Google search works for every chain. Only theaters people use
+are searched: the 8 Manhattan ones (`always_sync`) plus any theater someone picked or starred in the last 7 days.
 The first time someone picks a theater, `note_theater_pick()` asks the function to fetch it right away
 (times show up in about a minute). pg_cron calls it hourly; each theater is searched at most once every
 36 hours. SerpApi's free plan is 250 searches a month: the function counts its searches and stops
 searching newly picked theaters once the month's budget (`SERPAPI_MONTHLY_BUDGET`, default 240) minus
 what the Manhattan eight still need (about 8 every 2 days) is used.
 
-**Near you.** On Movies you enter a ZIP (kept on the device) and get the 10 nearest AMCs as a list
+**Near you.** On Movies you enter a ZIP and pick chains (All, or any mix of AMC, Regal, Cinemark, Alamo;
+both kept on the device) and get the 10 nearest of those theaters as one list, closest first
 (`nearest_theaters()`, straight-line miles from the ZIP's centroid; `supabase/zips.sql` has every US ZIP
 from the Census Gazetteer). Pick one, or all ten. Film pages and the start-a-group form only show
-theaters near you. Showtimes are split by format, premium first (IMAX, Dolby Cinema, PRIME…, Standard
-last), like the AMC app.
+theaters near you. Showtimes are split by format, premium first (IMAX, Dolby Cinema, RPX, XD, PRIME, 4DX,
+ScreenX…, Standard last), like the AMC app.
 After a clean run the film list follows the showtimes (`refresh_movie_list()`): films playing at our
-AMCs are listed, most showtimes first, and films with no upcoming times drop off unless a group is going.
+theaters are listed, most showtimes first, and films with no upcoming times drop off unless a group is going.
 
-On a film's page you pick a day and **tap one of AMC's times** to see who's going then, start a group at that time, or buy on AMC.
+On a film's page you pick a day and **tap one of the listed times** to see who's going then, start a group at that time, or buy tickets.
 In the start-a-group form the times are buttons too. If a time
 isn't listed (a film Google doesn't show, or the sync hasn't run), they can still type it ("7:30pm",
 "19:30", "730p"). Either way `create_group_at()` checks the time is 5 minutes to 14 days out and the film
 is in theaters, and reuses the showtime row for the same film, theater and minute, so groups for the same
 screening sit together. The demo backend makes up sample times.
 
-**Buying tickets** opens the theater's showtimes page on amctheatres.com (`src/lib/amc.ts`). Phones with the
-AMC app installed usually open those links in the app; otherwise they open in the browser. AMC has no public
-link to a single showtime, so you tap the time again there.
+**Buying tickets** opens the theater's own page on its chain's site (amctheatres.com, regmovies.com,
+cinemark.com, drafthouse.com; `src/lib/chains.ts`), or a Fandango search if a theater has no link. Phones
+with the chain's app installed usually open those links in the app; otherwise they open in the browser. No
+chain has a public link to a single showtime, so you tap the time again there.
 
 To use Supabase, copy `.env.example` to `.env` and fill in the project URL and anon key.
 
@@ -66,11 +69,11 @@ To use Supabase, copy `.env.example` to `.env` and fill in the project URL and a
 
 | Route | Screen |
 |---|---|
-| `(tabs)/(home)/index` | Movies: pick your AMC (remembered) or all, star favorites (listed first), the films playing there, groups forming tonight |
-| `(tabs)/(home)/movie/[id]` | Movie detail (tab bar stays; the film's bar locks at the top as you scroll): day picker (shows before 4am count as the night before), that day's AMC showtimes by theater (yours first); tap a time for its groups, start one, or buy on AMC; groups going that day |
+| `(tabs)/(home)/index` | Movies: pick chains and your theater (remembered) or all, star favorites (listed first), the films playing there, groups forming tonight |
+| `(tabs)/(home)/movie/[id]` | Movie detail (tab bar stays; the film's bar locks at the top as you scroll): day picker (shows before 4am count as the night before), that day's showtimes by theater (yours first); tap a time for its groups, start one, or buy on the chain's site; groups going that day |
 | `showtime/[id]` | Groups for one showtime (start button prefills theater and time) |
-| `group/[id]` | Group page: join or request, buy on AMC, seats, realtime chat, invite friends, make private/public (host), approve requests, block, report, leave |
-| `group/new` | Start a group: from a tapped showtime the film, theater and time come as a summary (Change to pick another); otherwise AMC theater, day, a real showtime (or type one). Then size (a 2–8 slider), private (friends) or public, open or approval, note |
+| `group/[id]` | Group page: join or request, buy tickets, seats, realtime chat, invite friends, make private/public (host), approve requests, block, report, leave |
+| `group/new` | Start a group: from a tapped showtime the film, theater and time come as a summary (Change to pick another); otherwise theater, day, a real showtime (or type one). Then size (a 2–8 slider), private (friends) or public, open or approval, note |
 | `signup` | Sign up or sign in with email, no password: email, emailed 6-digit code, name (modal) |
 | `(tabs)/profile` | Profile, your email (only you see it), movies seen (past groups you went with), AMC Stubs tier, top 4 films, safety, sign out |
 | `(tabs)/groups` | My Groups: invites from friends and requests to join groups you host (the tab's badge), then your groups |
@@ -83,11 +86,11 @@ To use Supabase, copy `.env.example` to `.env` and fill in the project URL and a
 
 ## Supabase setup
 
-1. `supabase db push` applies `supabase/migrations/` (`0001_init.sql` … `0010_e2ee.sql`).
-2. Load `supabase/seed.sql` (8 Manhattan AMC theaters; safe to run again), `supabase/theaters.sql` (every US AMC),
+1. `supabase db push` applies `supabase/migrations/` (`0001_init.sql` … `0011_theater_chains.sql`).
+2. Load `supabase/seed.sql` (8 Manhattan AMC theaters; safe to run again), `supabase/theaters.sql` (every US AMC, Regal, Cinemark and Alamo),
    `supabase/zips.sql` (ZIP centroids, about 1 MB) and `supabase/movies.sql` (the films now playing).
-   `theaters.sql` and `zips.sql` come from `node scripts/theaters-sql.mjs <amc_theatres_us.geojson> <2024_Gaz_zcta_national.txt>`
-   (All the Places' AMC spider output and the Census ZCTA gazetteer).
+   `theaters.sql` and `zips.sql` come from `node scripts/theaters-sql.mjs <amc_theatres_us.geojson> <2024_Gaz_zcta_national.txt> regal_theaters.geojson cinemark.geojson alamo_drafthouse_us.geojson`
+   (All the Places' spider output for each chain and the Census ZCTA gazetteer).
    To refresh the films: `node scripts/fetch-tmdb.mjs`, then `node scripts/movies-sql.mjs`, then run the
    new `movies.sql` again. Films that dropped off the list are hidden, not deleted.
 3. **Email sign-in codes.** In **Authentication → Sign In / Providers → Email**, keep Email on. Then:

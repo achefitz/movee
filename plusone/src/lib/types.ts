@@ -19,8 +19,12 @@ export type Movie = {
   colorB: string;
 };
 
+/** Theater chains the app lists. */
+export type Chain = 'amc' | 'regal' | 'cinemark' | 'alamo';
+
 export type Theater = {
   id: string;
+  chain: Chain;
   name: string;
   neighborhood: string;
   city: string | null;
